@@ -103,11 +103,9 @@ $("carpeta-itunes").onclick = async () => {
 
 // Reiniciar de verdad: vaciar la cola y volver a la pantalla inicial. Recargar
 // a secas no servia, porque la cola vive en el servidor y volvia entera.
+// Sin confirmacion: no borra ficheros, solo vacia la lista. Lo unico que
+// sobrevive es la descarga en curso, que no se puede cortar limpiamente.
 $("recargar").onclick = async () => {
-  const bajando = [...estado.items.values()].some(i => i.status === "active");
-  if (!confirm(bajando
-        ? "Se vaciará la cola. La descarga en curso no se puede parar y seguirá.\n\n¿Sigo?"
-        : "¿Vaciar la cola y empezar de cero?\n\n(No borra ningún fichero descargado.)")) return;
   await fetch("/api/items/limpiar?todo=true", { method: "POST" });
   location.reload();
 };
