@@ -29,6 +29,8 @@ analisis = Analysis(
         "uvicorn.protocols.websockets.websockets_impl",
         "uvicorn.lifespan.on",
         "uvicorn.lifespan.off",
+        # pywebview elige backend en tiempo de ejecucion.
+        "webview.platforms.cocoa",
     ],
     hookspath=[],
     runtime_hooks=[],
@@ -74,7 +76,8 @@ app = BUNDLE(
         "CFBundleDisplayName": "MegaMusic",
         "CFBundleShortVersionString": "0.1.0",
         "NSHighResolutionCapable": True,
-        # Es una app normal: sale en el Dock para que se vea que esta abierta.
         "LSMinimumSystemVersion": "12.0",
+        # Con ventana nativa vuelve a ser una app normal: sale en el Dock y el
+        # rebote se acaba solo, porque ahora si hay una interfaz que registrar.
     },
 )

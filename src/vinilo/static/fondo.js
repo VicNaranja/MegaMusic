@@ -10,7 +10,9 @@
 
   const CELDA = 26;          // lado de cada cuadradito, en px
   const ALTURA_MONTON = 0.5; // hasta donde puede crecer, en alto de pantalla
-  const CAIDA = 2.4;         // px por fotograma
+  // Por segundo, no por fotograma: la ventana nativa refresca a la tasa real de
+  // la pantalla, y en una de 120 Hz las piezas caian al doble de velocidad.
+  const CAIDA = 145;         // px por segundo
   const PAUSA = [220, 900];  // ms entre piezas, al azar
 
   // Los siete tetrominos de siempre, como coordenadas de celda.
@@ -36,6 +38,7 @@
   let cayendo = null;
   let siguiente = 0;
   let animando = true;
+  let anterior = 0;
 
   function gira(celdas) {
     // Rotacion de 90 grados; el ancho y el alto se intercambian.
@@ -160,10 +163,15 @@
 
   function paso(ahora) {
     if (!animando) return;
+    // Acotado: al volver de otra pestana el salto seria enorme y las piezas
+    // atravesarian el monton de una sola vez.
+    const lapso = Math.min((ahora - anterior) / 1000, 0.05);
+    anterior = ahora;
+
     if (!cayendo && !lleno() && ahora >= siguiente) cayendo = nueva();
 
     if (cayendo) {
-      cayendo.y += CAIDA;
+      cayendo.y += CAIDA * lapso;
       const fila = Math.round(cayendo.y / CELDA);
       if (choca(cayendo, fila + 1)) {
         posa(cayendo, fila);
@@ -178,7 +186,10 @@
   // Con la pestana de fondo no tiene sentido gastar bateria dibujando.
   document.addEventListener("visibilitychange", () => {
     animando = !document.hidden && !reducido();
-    if (animando) requestAnimationFrame(paso);
+    if (animando) {
+      anterior = performance.now();  // sin esto, el primer lapso seria gigante
+      requestAnimationFrame(paso);
+    }
   });
 
   let remolon;
@@ -189,7 +200,7 @@
 
   dimensiona();
   if (!reducido()) {
-    siguiente = performance.now();
+    siguiente = anterior = performance.now();
     requestAnimationFrame(paso);
   } else {
     animando = false;

@@ -328,10 +328,15 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
 PUERTO_PREFERIDO = 8765
+# Donde se anota en que puerto quedo escuchando, para que un segundo arranque
+# sepa encontrarla en vez de levantar otra copia.
+FICHERO_PUERTO = config.SUPPORT_DIR / "puerto"
 
-# Lo rellena run(). Sin esto no hay forma de apagar la app desde la interfaz, y
-# dentro de un .app cerrar la pestana dejaria el servidor corriendo a solas.
+# Lo rellena run()/sirve(). Sin esto no hay forma de apagar la app desde la
+# interfaz, y cerrar la pestana dejaria el servidor corriendo a solas.
 servidor: "object | None" = None
+# Lo rellena el lanzador del .app: cierra la ventana nativa al salir.
+cerrar_ventana = None
 
 
 @app.post("/api/salir")
@@ -342,6 +347,8 @@ async def salir() -> dict:
         raise HTTPException(409, "Este servidor se cierra desde el terminal")
 
     servidor.should_exit = True
+    if cerrar_ventana is not None:
+        cerrar_ventana()
 
     def remate() -> None:
         """Red de seguridad por si el cierre ordenado no llega a completarse.
@@ -375,10 +382,58 @@ def puerto_libre(preferido: int = PUERTO_PREFERIDO) -> int:
     raise RuntimeError("No hay ningun puerto libre en localhost")
 
 
-def run(abrir: bool = True) -> None:
-    """Arranca el servidor y, si toca, abre el navegador."""
+def ya_arrancada() -> str:
+    """URL de la instancia que ya este corriendo, o "" si no hay ninguna.
+
+    Sin esto, cada doble clic levantaria otra copia peleandose por el puerto.
+    """
+    try:
+        puerto = int(FICHERO_PUERTO.read_text().strip())
+    except (OSError, ValueError):
+        return ""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as prueba:
+        prueba.settimeout(0.4)
+        if prueba.connect_ex(("127.0.0.1", puerto)) != 0:
+            return ""  # el fichero quedo de una ejecucion anterior
+    return f"http://127.0.0.1:{puerto}"
+
+
+def sirve(puerto: int) -> None:
+    """Levanta uvicorn en este hilo. La ventana nativa ocupa el principal."""
     global servidor
     import uvicorn
+
+    try:
+        config.SUPPORT_DIR.mkdir(parents=True, exist_ok=True)
+        FICHERO_PUERTO.write_text(str(puerto))
+    except OSError:
+        pass  # no poder anotarlo solo afecta al segundo arranque
+
+    servidor = uvicorn.Server(uvicorn.Config(
+        app, host="127.0.0.1", port=puerto, log_level="warning",
+        # Sin esto, un WebSocket abierto retiene el cierre indefinidamente.
+        timeout_graceful_shutdown=2,
+    ))
+    servidor.run()
+
+
+def espera_a_escuchar(puerto: int, segundos: float = 10.0) -> bool:
+    """Bloquea hasta que el servidor acepta conexiones."""
+    limite = time.monotonic() + segundos
+    while time.monotonic() < limite:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as prueba:
+            if prueba.connect_ex(("127.0.0.1", puerto)) == 0:
+                return True
+        time.sleep(0.05)
+    return False
+
+
+def run(abrir: bool = True) -> None:
+    """Arranca el servidor y, si toca, abre el navegador. Modo terminal."""
+    # Doble clic con la app ya abierta: devolver al usuario a su pestana.
+    if abrir and (url_viva := ya_arrancada()):
+        webbrowser.open(url_viva)
+        return
 
     puerto = puerto_libre()
     url = f"http://127.0.0.1:{puerto}"
@@ -397,14 +452,7 @@ def run(abrir: bool = True) -> None:
         threading.Thread(target=cuando_arranque, daemon=True).start()
 
     print(f"{config.APP_NAME} en {url}")
-    # Server explicito en vez de uvicorn.run(): hace falta la referencia para
-    # poder pedirle que salga desde /api/salir.
-    servidor = uvicorn.Server(uvicorn.Config(
-        app, host="127.0.0.1", port=puerto, log_level="warning",
-        # Sin esto, un WebSocket abierto retiene el cierre indefinidamente.
-        timeout_graceful_shutdown=2,
-    ))
-    servidor.run()
+    sirve(puerto)
 
 
 if __name__ == "__main__":

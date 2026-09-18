@@ -1,16 +1,47 @@
-"""Punto de entrada del .app: levanta el servidor y abre el navegador."""
+"""Punto de entrada del .app: servidor en un hilo y ventana nativa en el principal.
+
+La ventana es un WebView del sistema, asi que no se ve barra de direcciones ni
+pestanas: por dentro sigue siendo la misma web local, por fuera es una app.
+"""
 
 import multiprocessing
 import sys
+import threading
 
-from vinilo.api import run
+import webview
+
+from vinilo import api, config
+
+ANCHO, ALTO = 1280, 880
+MINIMO = (940, 600)
+
+
+def main() -> int:
+    puerto = api.puerto_libre()
+
+    # uvicorn bloquea, y en macOS la ventana tiene que vivir en el hilo
+    # principal, asi que el servidor se va a uno secundario. Daemon: cuando se
+    # cierra la ventana no queda nada sujetando el proceso.
+    threading.Thread(target=api.sirve, args=(puerto,), daemon=True).start()
+
+    if not api.espera_a_escuchar(puerto):
+        print("El servidor no llego a arrancar", file=sys.stderr)
+        return 1
+
+    ventana = webview.create_window(
+        config.APP_NAME,
+        f"http://127.0.0.1:{puerto}",
+        width=ANCHO, height=ALTO, min_size=MINIMO,
+        background_color="#0e0e11",  # evita el fogonazo blanco al abrir
+    )
+    # El boton de salir de la interfaz tiene que cerrar tambien la ventana.
+    api.cerrar_ventana = ventana.destroy
+
+    webview.start()  # bloquea hasta que se cierra la ventana
+    return 0
+
 
 if __name__ == "__main__":
     # Sin esto, cualquier subproceso relanzaria la app entera al congelarla.
     multiprocessing.freeze_support()
-    try:
-        run(abrir=True)
-    except Exception as error:
-        # Dentro del .app no hay terminal: al menos que se vea en la Consola.
-        print(f"MegaMusic no pudo arrancar: {error}", file=sys.stderr)
-        raise
+    raise SystemExit(main())
