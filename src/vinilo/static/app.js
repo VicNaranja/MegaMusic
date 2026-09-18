@@ -101,9 +101,16 @@ $("carpeta-itunes").onclick = async () => {
   await guardaAjustes({ itunes_dir: r.path });
 };
 
-// La cola vive en el servidor, asi que recargar no pierde nada: al volver a
-// conectar, el socket manda el estado completo.
-$("recargar").onclick = () => location.reload();
+// Reiniciar de verdad: vaciar la cola y volver a la pantalla inicial. Recargar
+// a secas no servia, porque la cola vive en el servidor y volvia entera.
+$("recargar").onclick = async () => {
+  const bajando = [...estado.items.values()].some(i => i.status === "active");
+  if (!confirm(bajando
+        ? "Se vaciará la cola. La descarga en curso no se puede parar y seguirá.\n\n¿Sigo?"
+        : "¿Vaciar la cola y empezar de cero?\n\n(No borra ningún fichero descargado.)")) return;
+  await fetch("/api/items/limpiar?todo=true", { method: "POST" });
+  location.reload();
+};
 
 // -- izquierda: buscar y elegir -------------------------------------------
 

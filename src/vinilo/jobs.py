@@ -185,6 +185,14 @@ class Manager:
         return [i for i in self.order
                 if self.items[i].status in (DONE, ERROR, CANCELLED)]
 
+    def removable_ids(self) -> list[str]:
+        """Todo menos lo que se esta descargando ahora mismo.
+
+        yt-dlp no se interrumpe limpio, asi que el track activo se queda; lo
+        que aun espera turno si se puede tirar.
+        """
+        return [i for i in self.order if self.items[i].status != ACTIVE]
+
     def cancel(self, item_id: str) -> bool:
         """Solo cancela lo que aun no ha empezado: yt-dlp no se interrumpe limpio."""
         item = self.items.get(item_id)

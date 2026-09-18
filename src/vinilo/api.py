@@ -245,9 +245,16 @@ async def quitar(request: RemoveRequest) -> dict:
 
 
 @app.post("/api/items/limpiar")
-async def limpiar() -> dict:
-    """Vacia la cola de todo lo terminado; lo que sigue bajando se queda."""
-    return {"removed": manager.remove(manager.finished_ids())}
+async def limpiar(todo: bool = False) -> dict:
+    """Vacia la cola. Por defecto solo lo terminado; con `todo`, tambien la espera.
+
+    Nunca se lleva el track que se esta descargando: cortarlo a medias dejaria
+    un fichero incompleto en la carpeta temporal.
+    """
+    ids = manager.removable_ids() if todo else manager.finished_ids()
+    # Contar antes de quitar: dentro del dict, remove() ya habria vaciado order.
+    quedan = len(manager.order) - len(ids)
+    return {"removed": manager.remove(ids), "quedan": quedan}
 
 
 @app.get("/api/tags")
