@@ -156,15 +156,40 @@ def lee(url: str) -> tuple[str, str, list[dict]]:
     return "playlist", lista.get("name") or "", canciones
 
 
+# Spotify da las dos como 32 caracteres hexadecimales.
+_FORMATO = re.compile(r"[0-9a-f]{32}")
+
+
+def _revisa(nombre: str, valor: str) -> str | None:
+    """Comprueba el formato y describe el problema sin enseniar el valor."""
+    if not valor:
+        return f"{nombre}: no has puesto nada"
+    if _FORMATO.fullmatch(valor):
+        return None
+    problema = f"{nombre}: son {len(valor)} caracteres y deberian ser 32"
+    raros = {c for c in valor if c not in "0123456789abcdef"}
+    if raros:
+        problema += f"; ademas hay caracteres que no valen: {sorted(raros)}"
+    elif len(valor) > 32 and _FORMATO.search(valor):
+        problema += " (parece que se ha colado texto de mas al pegar)"
+    return problema
+
+
 def _configurar() -> int:
     """Guarda las credenciales sin que aparezcan en pantalla."""
     import getpass
 
-    print("Credenciales de developer.spotify.com (no se muestran al escribir):")
+    print("Credenciales de developer.spotify.com (no se muestran al escribir).")
+    print("No hace falta Premium: con cuenta gratuita basta.\n")
     cliente = getpass.getpass("  Client ID: ").strip()
     secreto = getpass.getpass("  Client Secret: ").strip()
-    if not cliente or not secreto:
-        print("No has puesto nada; no se ha guardado.")
+
+    # Avisar aqui ahorra el viaje de ida y vuelta hasta que Spotify lo rechaza.
+    fallos = [m for m in (_revisa("Client ID", cliente), _revisa("Client Secret", secreto)) if m]
+    if fallos:
+        for fallo in fallos:
+            print(f"  ! {fallo}")
+        print("\nCopialas del boton 'View client secret' del panel de tu app, sin espacios.")
         return 1
 
     config.save_settings({"spotify_client_id": cliente, "spotify_client_secret": secreto})
