@@ -20,7 +20,9 @@ def download_audio(
     ffmpeg = config.require_ffmpeg()
 
     options: dict = {
-        "format": "bestaudio/best",
+        # Preferimos https: los formatos HLS (m3u8) que YouTube ofrece en
+        # algunos videos dan 403 con mucha mas frecuencia.
+        "format": "bestaudio[protocol^=https]/bestaudio/best",
         "outtmpl": str(Path(tmp_dir) / "%(id)s.%(ext)s"),
         "ffmpeg_location": str(ffmpeg),
         "postprocessors": [{
@@ -35,6 +37,7 @@ def download_audio(
         "noprogress": True,
         "retries": 3,
         "fragment_retries": 3,
+        "extractor_retries": 3,
     }
     if on_progress:
         # Ambos hooks son sincronos y corren en este thread, no en el event loop.

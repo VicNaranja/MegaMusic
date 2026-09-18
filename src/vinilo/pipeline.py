@@ -10,12 +10,31 @@ el MP3 existe, ningun problema de metadatos impide que llegue al destino.
 from __future__ import annotations
 
 import shutil
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
 from . import config, metadata, naming, tagger
 from .downloader import download_audio
+
+
+# YouTube contesta 403 o 429 cuando le llegan muchas peticiones seguidas, y
+# se le pasa solo. No tiene sentido dar el track por perdido sin insistir.
+REINTENTOS = 3
+ESPERAS = (3, 8)  # segundos entre intentos
+
+# Estos, en cambio, no mejoran por esperar: el video no esta ahi.
+DEFINITIVOS = (
+    "video unavailable", "private video", "removed by the user",
+    "no longer available", "members-only", "sign in to confirm your age",
+    "not available in your country", "this live event",
+)
+
+
+def es_definitivo(error: Exception) -> bool:
+    mensaje = str(error).lower()
+    return any(pista in mensaje for pista in DEFINITIVOS)
 
 
 @dataclass
@@ -72,6 +91,30 @@ def place(temp_path: Path, dest: Path, tags: dict, template: str, notes: list[st
     return temp_path, False
 
 
+def _descarga(
+    url: str,
+    tmp: Path,
+    quality: str,
+    on_progress: Callable[[dict], None] | None,
+    notes: list[str],
+) -> dict:
+    """Descarga insistiendo: un 403 pasajero no es motivo para rendirse.
+
+    Cada intento vuelve a pedir los metadatos, asi que tambien arregla el caso
+    de una URL de formato que caduco entre la resolucion y la descarga.
+    """
+    for intento in range(1, REINTENTOS + 1):
+        try:
+            return download_audio(url, tmp, quality=quality, on_progress=on_progress)
+        except Exception as error:
+            if es_definitivo(error) or intento == REINTENTOS:
+                raise
+            espera = ESPERAS[min(intento - 1, len(ESPERAS) - 1)]
+            notes.append(f"intento {intento} fallido ({type(error).__name__}), reintento en {espera}s")
+            time.sleep(espera)
+    raise RuntimeError("inalcanzable")
+
+
 def process(
     track: dict,
     dest: Path,
@@ -84,7 +127,7 @@ def process(
     notes: list[str] = []
 
     # 2 - descargar (y 3 - convertir, que hace el postprocesador de yt-dlp)
-    info = download_audio(track["url"], tmp, quality=quality, on_progress=on_progress)
+    info = _descarga(track["url"], tmp, quality, on_progress, notes)
     temp_path = Path(info["filepath"])
 
     # 4 - etiquetar
