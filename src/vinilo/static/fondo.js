@@ -118,13 +118,24 @@
 
     // Resplandor bajo el monton: es de donde sale el aire ochentero, no de
     // adornos extra. Cian por un lado, magenta por el otro.
-    const alto = window.innerHeight;
-    const brillo = pincel.createLinearGradient(0, alto * 0.55, window.innerWidth, alto);
-    brillo.addColorStop(0, "rgba(34, 211, 238, 0.07)");
-    brillo.addColorStop(0.5, "rgba(168, 85, 247, 0.05)");
-    brillo.addColorStop(1, "rgba(236, 72, 153, 0.07)");
-    pincel.fillStyle = brillo;
-    pincel.fillRect(0, alto * 0.5, window.innerWidth, alto * 0.5);
+    //
+    // Va en focos radiales y no en una banda: un fillRect desde la mitad
+    // dejaba un canto recto cruzando la pantalla, que se veia muchisimo.
+    const ancho = window.innerWidth, alto = window.innerHeight;
+    const focos = [
+      [ancho * 0.18, alto * 1.02, "34, 211, 238"],   // cian, a la izquierda
+      [ancho * 0.85, alto * 0.98, "236, 72, 153"],   // magenta, a la derecha
+      [ancho * 0.52, alto * 1.10, "168, 85, 247"],   // violeta, al centro
+    ];
+    for (const [x, y, rgb] of focos) {
+      const radio = Math.max(ancho, alto) * 0.55;
+      const foco = pincel.createRadialGradient(x, y, 0, x, y, radio);
+      foco.addColorStop(0, `rgba(${rgb}, 0.10)`);
+      foco.addColorStop(0.55, `rgba(${rgb}, 0.04)`);
+      foco.addColorStop(1, `rgba(${rgb}, 0)`);   // muere en transparente
+      pincel.fillStyle = foco;
+      pincel.fillRect(0, 0, ancho, alto);
+    }
 
     for (let f = 0; f < filas; f++) {
       for (let c = 0; c < columnas; c++) {

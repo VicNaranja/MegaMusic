@@ -54,14 +54,16 @@ body {
 /* -- columna izquierda -------------------------------------------------- */
 .logo {
   font-family: "Orbitron", ui-sans-serif, system-ui, sans-serif;
-  font-size: 2rem; font-weight: 800; margin: 0 0 1.4rem;
-  letter-spacing: .06em; text-transform: uppercase; line-height: 1;
+  /* Se encoge en ventanas estrechas en vez de partirse en dos lineas. */
+  font-size: clamp(2.2rem, 4.4vw, 3.1rem);
+  font-weight: 800; margin: 0 0 1.5rem;
+  letter-spacing: .05em; text-transform: uppercase; line-height: 1;
   /* Degradado cian a magenta: el neon de la epoca, sin pasarse. */
   background: linear-gradient(100deg, #22d3ee 0%, #a78bfa 45%, #f472b6 100%);
   -webkit-background-clip: text; background-clip: text;
   color: transparent; -webkit-text-fill-color: transparent;
   /* El halo va detras del texto, que si lleva el degradado encima se apaga. */
-  filter: drop-shadow(0 0 14px rgba(168, 85, 247, .45));
+  filter: drop-shadow(0 0 18px rgba(168, 85, 247, .45));
 }
 .logo span { font-weight: 500; }
 
