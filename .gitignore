@@ -1,0 +1,17 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# binarios de ffmpeg (~100 MB, se traen con make vendor)
+vendor/
+
+# artefactos de empaquetado
+build/dist/
+*.spec.bak
