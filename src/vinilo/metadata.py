@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 
 # Ruido habitual entre parentesis o corchetes en los titulos de YouTube.
 _NOISE = re.compile(
@@ -20,6 +21,7 @@ _TRAILING = re.compile(r"\s*[-–—|]\s*(?:official\s*(?:video|audio)|lyrics?|v
 _LEADING_NUM = re.compile(r"^\s*\d{1,2}\s*[.\-)]\s+")
 _SPLIT = re.compile(r"\s+[-–—]\s+")
 _TOPIC = re.compile(r"\s*-\s*Topic$")
+_YEAR = re.compile(r"(?<!\d)(19\d{2}|20\d{2})(?!\d)")
 
 
 def clean_title(raw: str) -> str:
@@ -30,10 +32,31 @@ def clean_title(raw: str) -> str:
 
 
 def _year(info: dict) -> str:
-    for key in ("release_year", "release_date", "upload_date"):
+    """Prefiere el ano declarado; si no hay, el del titulo; y en ultimo lugar la subida.
+
+    La fecha de subida miente en cuanto alguien resucita material viejo: una
+    maqueta de 1993 subida en 2011 quedaria archivada como de 2011.
+    """
+    for key in ("release_year", "release_date"):
         value = str(info.get(key) or "")
         if len(value) >= 4 and value[:4].isdigit():
             return value[:4]
+
+    found = _year_in_title(info.get("title") or "")
+    if found:
+        return found
+
+    upload = str(info.get("upload_date") or "")
+    return upload[:4] if len(upload) >= 4 and upload[:4].isdigit() else ""
+
+
+def _year_in_title(title: str) -> str:
+    """Primer ano plausible del titulo. Acotado para no tragarse '1080' ni '2560'."""
+    current = date.today().year
+    for match in _YEAR.finditer(title):
+        year = int(match.group())
+        if 1900 <= year <= current:
+            return str(year)
     return ""
 
 
