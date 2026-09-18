@@ -340,37 +340,9 @@ PUERTO_PREFERIDO = 8765
 # sepa encontrarla en vez de levantar otra copia.
 FICHERO_PUERTO = config.SUPPORT_DIR / "puerto"
 
-# Lo rellena run()/sirve(). Sin esto no hay forma de apagar la app desde la
-# interfaz, y cerrar la pestana dejaria el servidor corriendo a solas.
+# Referencia al servidor en marcha. La app se cierra cerrando su ventana, que
+# es lo que espera cualquiera en macOS: no hace falta apagarla desde la web.
 servidor: "object | None" = None
-# Lo rellena el lanzador del .app: cierra la ventana nativa al salir.
-cerrar_ventana = None
-
-
-@app.post("/api/salir")
-async def salir() -> dict:
-    """Apaga la app. Lo llama el boton de salir de la pagina."""
-    if servidor is None:
-        # Arrancado desde el terminal: ahi se cierra con Ctrl+C.
-        raise HTTPException(409, "Este servidor se cierra desde el terminal")
-
-    servidor.should_exit = True
-    if cerrar_ventana is not None:
-        cerrar_ventana()
-
-    def remate() -> None:
-        """Red de seguridad por si el cierre ordenado no llega a completarse.
-
-        uvicorn espera a que se cierren las conexiones, y el WebSocket de la
-        pagina no se cierra nunca por si solo. Con el margen de gracia agotado,
-        salir a lo bruto es lo correcto: no hay nada que guardar, y dejar la app
-        colgada en el Dock es peor.
-        """
-        time.sleep(4)
-        os._exit(0)
-
-    threading.Thread(target=remate, daemon=True).start()
-    return {"ok": True}
 
 
 def puerto_libre(preferido: int = PUERTO_PREFERIDO) -> int:

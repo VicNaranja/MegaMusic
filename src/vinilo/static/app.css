@@ -52,6 +52,19 @@ body {
 @media (max-width: 62rem) { .app { grid-template-columns: minmax(0, 1fr); } }
 
 /* -- columna izquierda -------------------------------------------------- */
+.titulo-fila { display: flex; align-items: center; gap: .7rem; }
+.titulo-fila .logo { margin-bottom: 0; }
+.titulo-fila { margin-bottom: 1.5rem; }
+
+#recargar {
+  width: 26px; height: 26px; flex: none; margin-top: .3rem;
+  font-size: 15px; line-height: 1; cursor: pointer;
+  color: var(--tenue); background: none;
+  border: 1px solid var(--borde); border-radius: 50%;
+  transition: color .15s, border-color .15s, transform .3s;
+}
+#recargar:hover { color: var(--acento); border-color: var(--acento); transform: rotate(180deg); }
+
 .logo {
   font-family: "Orbitron", ui-sans-serif, system-ui, sans-serif;
   /* Se encoge en ventanas estrechas en vez de partirse en dos lineas. */

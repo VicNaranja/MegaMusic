@@ -9,7 +9,10 @@
 <div class="app">
   <!-- Izquierda: buscar y elegir -->
   <section class="izquierda">
-    <h1 class="logo">Mega<span>Music</span></h1>
+    <div class="titulo-fila">
+      <h1 class="logo">Mega<span>Music</span></h1>
+      <button id="recargar" title="Recargar la interfaz">↻</button>
+    </div>
 
     <form id="buscador">
       <input id="url" placeholder="Pega la URL de un vídeo o una lista de YouTube"
@@ -23,7 +26,6 @@
     <div class="carpetas">
       <button id="destino" title="Dónde se guardan las descargas"></button>
       <button id="carpeta-itunes" title="Carpeta que Música vigila para importar"></button>
-      <button id="salir" title="Cerrar MegaMusic del todo">⏻ Salir</button>
     </div>
 
     <div class="tarjeta" id="hallazgos" hidden>

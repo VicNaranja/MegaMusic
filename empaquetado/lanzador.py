@@ -28,15 +28,12 @@ def main() -> int:
         print("El servidor no llego a arrancar", file=sys.stderr)
         return 1
 
-    ventana = webview.create_window(
+    webview.create_window(
         config.APP_NAME,
         f"http://127.0.0.1:{puerto}",
         width=ANCHO, height=ALTO, min_size=MINIMO,
         background_color="#0e0e11",  # evita el fogonazo blanco al abrir
     )
-    # El boton de salir de la interfaz tiene que cerrar tambien la ventana.
-    api.cerrar_ventana = ventana.destroy
-
     webview.start()  # bloquea hasta que se cierra la ventana
     return 0
 
