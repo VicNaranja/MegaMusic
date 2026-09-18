@@ -140,10 +140,15 @@ $("buscador").onsubmit = e => {
 };
 
 function pintaHallazgos() {
+  // Los mixes se generan al vuelo y sin tu sesion: ni coinciden con los que ves
+  // en el navegador ni salen dos veces iguales. Mejor decirlo que sorprender.
   const cabecera = estado.avisoMix
-    ? `<div class="aviso-lista">Es un mix automático de YouTube, que no tiene final:
-       te muestro los primeros ${estado.hallazgos.length}.
-       <a href="#" id="ver-mix">Ver el mix entero</a> (tarda y suele traer cientos).</div>`
+    ? `<div class="aviso-lista">Es un mix automático: YouTube lo genera al momento, así que
+       no coincide con el que ves en tu navegador ni sale igual dos veces.
+       Te muestro los primeros ${estado.hallazgos.length}.
+       <a href="#" id="ver-mix">Ver más</a>.
+       <br>Si quieres un tema concreto, pega su URL; y para algo estable, una lista
+       normal o un álbum.</div>`
     : "";
   $("lista-hallazgos").innerHTML = cabecera + estado.hallazgos.map((t, i) => {
     const puesto = estado.puestos.has(i);
