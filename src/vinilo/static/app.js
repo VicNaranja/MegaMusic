@@ -242,6 +242,37 @@ function pintaCola() {
   pintaMasivo();
 }
 
+/* Repinta UNA fila, dejando las demas intactas.
+ *
+ * Reemplazar la lista entera en cada evento del socket se tragaba clics: si el
+ * DOM se regeneraba entre el mousedown y el mouseup, el navegador no llegaba a
+ * disparar el click y la casilla se quedaba marcada sin que el usuario lo
+ * supiera. Con descargas en marcha eso pasaba varias veces por segundo. */
+function refrescaFila(item) {
+  const fila = $("items").querySelector(`[data-id="${item.id}"]`);
+  if (!fila) { pintaCola(); return; }          // es nueva: toca lista completa
+  if (fila.querySelector(".tags")) return;     // con el editor abierto, ni tocarla
+
+  const nueva = document.createElement("div");
+  nueva.innerHTML = pintaFila(item);
+  fila.replaceWith(nueva.firstElementChild);
+  cabeceraCola();
+}
+
+/* Lo de la cabecera si depende del conjunto, asi que se recalcula siempre. */
+function cabeceraCola() {
+  const items = [...estado.items.values()];
+  const listos = items.filter(i => i.status === "done" && i.path);
+  const marca = $("marca-todos");
+  marca.disabled = !listos.length;
+  marca.checked = listos.length > 0 && listos.every(i => estado.marcados.has(i.id));
+  marca.indeterminate = !marca.checked && listos.some(i => estado.marcados.has(i.id));
+  $("cuenta-cola").textContent = items.length
+    ? `${items.filter(i => i.status === "done").length}/${items.length}` : "";
+  $("limpiar").hidden = !items.some(i => i.status !== "active" && i.status !== "pending");
+  pintaMasivo();
+}
+
 const ESTADOS = {
   pending: "en espera", active: "", done: "✓", error: "error", cancelled: "cancelado",
 };
@@ -403,8 +434,11 @@ function pintaMasivo() {
 
 $("marca-todos").onclick = e => {
   const listos = [...estado.items.values()].filter(i => i.status === "done" && i.path);
-  if (e.target.checked) listos.forEach(i => estado.marcados.add(i.id));
-  else estado.marcados.clear();
+  // Si habia una seleccion parcial, el gesto natural es limpiarla, no ampliarla.
+  const habiaParcial = listos.some(i => estado.marcados.has(i.id))
+    && !listos.every(i => estado.marcados.has(i.id));
+  if (habiaParcial || !e.target.checked) estado.marcados.clear();
+  else listos.forEach(i => estado.marcados.add(i.id));
   pintaCola();
 };
 
@@ -437,6 +471,13 @@ $("mover-todos").onclick = async e => {
   const marcados = [...estado.marcados]
     .map(id => estado.items.get(id)).filter(i => i && i.path);
   if (!marcados.length) return;
+
+  // Mover toca la biblioteca de Musica y no se deshace solo: mejor confirmar
+  // con la cuenta delante, que es justo lo que se presta a equivocarse.
+  const lista = marcados.slice(0, 5).map(i => `· ${i.tags.title || i.title}`).join("\n");
+  const resto = marcados.length > 5 ? `\n… y ${marcados.length - 5} más` : "";
+  if (!confirm(`Vas a mover ${marcados.length} tema(s) a la carpeta de Música:\n\n` +
+               lista + resto)) return;
 
   e.target.disabled = true;
   const r = await fetch("/api/itunes/mover-varios", {
@@ -475,7 +516,12 @@ function conecta() {
     const msg = JSON.parse(e.data);
     if (msg.kind === "state") { estado.items.clear(); msg.items.forEach(guarda); }
     else if (msg.kind === "added") msg.items.forEach(guarda);
-    else if (msg.kind === "update") guarda(msg.item);
+    else if (msg.kind === "update") {
+      // Camino rapido: una fila cambia, la lista no se reconstruye.
+      guarda(msg.item);
+      refrescaFila(msg.item);
+      return;
+    }
     else if (msg.kind === "resolviendo") {
       // Sin cifra de temas: no se sabe hasta el final. La pagina si es exacta.
       $("buscando-texto").textContent = msg.paginas > 1
