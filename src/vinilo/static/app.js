@@ -8,6 +8,8 @@ const estado = {
   itunesSugerida: "",  // donde crearla si aun no existe
   ultimaUrl: "",       // para poder reintentar pidiendo el mix entero
   avisoMix: false,
+  avisoSpotify: false,
+  sinVideo: 0,
   hallazgos: [],      // lo que ha devuelto el ultimo resolve
   puestos: new Set(), // hallazgos ya enviados a la cola, para no repetirlos
   items: new Map(),   // id -> item de la cola
@@ -130,6 +132,8 @@ async function busca(url, todo = false) {
     }
     estado.ultimaUrl = url;
     estado.avisoMix = datos.aviso === "mix";
+    estado.avisoSpotify = datos.aviso === "spotify";
+    estado.sinVideo = datos.sin_video || 0;
     estado.hallazgos = datos.tracks;
     estado.puestos.clear();
     $("fuente").textContent = datos.source || "Resultado";
@@ -160,7 +164,13 @@ $("buscador").onsubmit = e => {
 function pintaHallazgos() {
   // Los mixes se generan al vuelo y sin tu sesion: ni coinciden con los que ves
   // en el navegador ni salen dos veces iguales. Mejor decirlo que sorprender.
-  const cabecera = estado.avisoMix
+  const cabeceraSpotify = estado.avisoSpotify
+    ? `<div class="aviso-lista">Datos tomados de Spotify; el audio se baja de YouTube.
+       Debajo de cada tema verás qué vídeo ha encontrado.
+       ${estado.sinVideo ? `<br><strong>${estado.sinVideo}</strong> sin candidato aceptable:
+         esos no se pueden descargar.` : ""}</div>`
+    : "";
+  const cabecera = cabeceraSpotify || estado.avisoMix
     ? `<div class="aviso-lista">Es un mix automático: YouTube lo genera al momento, así que
        no coincide con el que ves en tu navegador ni sale igual dos veces.
        Te muestro los primeros ${estado.hallazgos.length}.
@@ -172,15 +182,24 @@ function pintaHallazgos() {
     const puesto = estado.puestos.has(i);
     const clase = !t.available ? "caida" : puesto ? "puesta" : "";
     const boton = !t.available
-      ? `<span class="dur">no disponible</span>`
+      ? `<span class="dur">sin vídeo</span>`
       : puesto
         ? `<span class="dur">✓ en cola</span>`
         : `<span class="dur">${duracion(t.duration)}</span>
            <button class="secundario" data-bajar="${i}">Descargar</button>`;
-    return `<div class="hallazgo ${clase}">
-      <span class="num">${t.position}</span>
-      <span class="nombre" title="${escapa(t.title)}">${escapa(t.title)}</span>
-      ${boton}</div>`;
+    // Con Spotify importa ver que ha encontrado: la nota avisa de los dudosos.
+    const hallado = t.encontrado
+      ? `<div class="encontrado ${t.encontrado.nota < 6 ? "dudoso" : ""}">
+           ${t.encontrado.nota < 6 ? "⚠ " : "↳ "}${escapa(t.encontrado.titulo)}
+           <span class="canal">· ${escapa(t.encontrado.canal)}
+           · ${duracion(t.encontrado.duracion)}</span></div>`
+      : (estado.avisoSpotify ? `<div class="encontrado dudoso">⚠ no he encontrado este tema</div>` : "");
+    return `<div class="hallazgo-bloque">
+      <div class="hallazgo ${clase}">
+        <span class="num">${t.position}</span>
+        <span class="nombre" title="${escapa(t.title)}">${escapa(t.title)}</span>
+        ${boton}</div>
+      ${hallado}</div>`;
   }).join("");
 
   const quedan = estado.hallazgos.filter((t, i) => t.available && !estado.puestos.has(i)).length;
@@ -223,7 +242,8 @@ async function encola(indices) {
   const tracks = indices.map(i => {
     const t = estado.hallazgos[i];
     return { url: t.url, title: t.title, video_id: t.video_id,
-             position: t.position, playlist_count: t.playlist_count, duration: t.duration };
+             position: t.position, playlist_count: t.playlist_count,
+             duration: t.duration, tags: t.tags || null };
   });
   const r = await fetch("/api/add", {
     method: "POST", headers: { "Content-Type": "application/json" },
@@ -545,6 +565,11 @@ function conecta() {
       $("buscando-texto").textContent = msg.paginas > 1
         ? `Buscando… es una lista larga, va por la página ${msg.paginas}`
         : "Buscando…";
+      return;
+    }
+    else if (msg.kind === "emparejando") {
+      $("buscando-texto").textContent =
+        `Buscando en YouTube… ${msg.hechas} de ${msg.total}`;
       return;
     }
     else if (msg.kind === "resuelto") return;

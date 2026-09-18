@@ -148,7 +148,8 @@ def asegura_detectada() -> dict:
 def save_settings(cambios: dict) -> dict:
     """Guarda solo las claves conocidas y devuelve los ajustes completos."""
     datos = load_settings()
-    for clave in ("dest", "quality", "itunes_dir"):
+    for clave in ("dest", "quality", "itunes_dir",
+                  "spotify_client_id", "spotify_client_secret"):
         if clave in cambios:
             datos[clave] = str(cambios[clave])
     try:

@@ -21,7 +21,9 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, naming, tagger
+from concurrent.futures import ThreadPoolExecutor
+
+from . import buscador, config, naming, spotify, tagger
 from .jobs import Manager
 from .resolver import resolve as resolve_url
 
@@ -55,6 +57,8 @@ class Track(BaseModel):
     position: int = 1
     playlist_count: int = 1
     duration: float | None = None
+    # Relleno solo cuando la fuente es Spotify: manda sobre lo que diga YouTube.
+    tags: dict | None = None
 
 
 class AddRequest(BaseModel):
@@ -190,6 +194,45 @@ async def mover_varios(request: MoveManyRequest) -> dict:
     return {"results": resultados, "moved": sum(1 for r in resultados if r["ok"])}
 
 
+# Varias busquedas a la vez: son consultas sueltas y de una en una una lista
+# de cincuenta tardaria un minuto largo.
+BUSQUEDAS_A_LA_VEZ = 6
+
+
+def _empareja(canciones: list[dict], avisa) -> list[dict]:
+    """Busca en YouTube el video de cada cancion de Spotify."""
+    total = len(canciones)
+    hechas = 0
+
+    def una(par):
+        indice, cancion = par
+        hallado = buscador.busca(cancion["artist"], cancion["title"], cancion.get("duration"))
+        return indice, cancion, hallado
+
+    tracks: list[dict | None] = [None] * total
+    with ThreadPoolExecutor(max_workers=BUSQUEDAS_A_LA_VEZ) as pool:
+        for indice, cancion, hallado in pool.map(una, enumerate(canciones)):
+            hechas += 1
+            avisa(hechas, total)
+            tracks[indice] = {
+                "video_id": hallado["video_id"] if hallado else "",
+                "url": hallado["url"] if hallado else "",
+                "title": f"{cancion['artist']} - {cancion['title']}".strip(" -"),
+                "position": indice + 1,
+                "playlist_count": total,
+                "duration": cancion.get("duration"),
+                # Lo que de verdad aporta Spotify: la ficha de catalogo.
+                "tags": cancion,
+                # Sin candidato no hay nada que bajar; la interfaz lo atenua.
+                "available": bool(hallado),
+                "encontrado": {
+                    "titulo": hallado["title"], "canal": hallado["uploader"],
+                    "duracion": hallado["duration"], "nota": hallado["nota"],
+                } if hallado else None,
+            }
+    return [t for t in tracks if t]
+
+
 @app.post("/api/resolve")
 async def resolve(request: ResolveRequest) -> dict:
     """Expande la URL sin descargar nada, para que se pueda elegir antes."""
@@ -201,6 +244,24 @@ async def resolve(request: ResolveRequest) -> dict:
         manager.emit_from_thread("resolviendo", paginas=n)
 
     manager.emit("resolviendo", paginas=0)
+
+    # Spotify va por otro camino: de ahi salen metadatos, no videos.
+    if spotify.es_spotify(request.url):
+        try:
+            tipo, fuente, canciones = await asyncio.to_thread(spotify.lee, request.url)
+            def avisa(hechas: int, total: int) -> None:
+                manager.emit_from_thread("emparejando", hechas=hechas, total=total)
+            tracks = await asyncio.to_thread(_empareja, canciones, avisa)
+        except spotify.SinCredenciales as error:
+            raise HTTPException(400, str(error))
+        except Exception as error:
+            raise HTTPException(400, f"No pude leer esa lista de Spotify: {error}")
+        finally:
+            manager.emit("resuelto")
+        sin_video = sum(1 for t in tracks if not t["available"])
+        return {"type": tipo, "source": fuente, "tracks": tracks,
+                "aviso": "spotify", "sin_video": sin_video}
+
     try:
         kind, source, tracks, aviso = await asyncio.to_thread(
             resolve_url, request.url, request.todo, pagina)

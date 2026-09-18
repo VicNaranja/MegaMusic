@@ -54,6 +54,8 @@ class Item:
     error: str | None = None
     notes: list[str] = field(default_factory=list)
     tags: dict = field(default_factory=dict)
+    # Ficha de catalogo cuando la fuente es Spotify; vacio si viene de YouTube.
+    tags_origen: dict = field(default_factory=dict)
 
     def public(self) -> dict[str, Any]:
         """Lo que viaja al navegador: sin rutas internas ni objetos Path."""
@@ -65,7 +67,7 @@ class Item:
             "progress": round(self.progress, 4), "speed": self.speed,
             "downloaded": self.downloaded, "size": self.size,
             "path": self.path, "error": self.error,
-            "notes": list(self.notes), "tags": dict(self.tags),
+            "notes": list(self.notes), "tags": dict(self.tags or self.tags_origen),
         }
 
 
@@ -144,6 +146,7 @@ class Manager:
                 position=track.get("position") or 1,
                 total=track.get("playlist_count") or len(tracks),
                 video_id=track.get("video_id") or "",
+                tags_origen=track.get("tags") or {},
                 dest=Path(dest),
                 quality=quality,
                 template=template,
@@ -256,7 +259,8 @@ class Manager:
         self.emit("update", item=item.public())
 
         track = {"url": item.url, "title": item.title,
-                 "position": item.position, "playlist_count": item.total}
+                 "position": item.position, "playlist_count": item.total,
+                 "tags": item.tags_origen or None}
         try:
             result = await asyncio.to_thread(
                 pipeline.process, track, item.dest, item.quality, item.template, self._hook(item),

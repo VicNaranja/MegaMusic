@@ -51,7 +51,22 @@ class Result:
 
 
 def autofill(info: dict, track: dict, notes: list[str]) -> dict:
-    """Tags automaticos, con un minimo garantizado si el autorrelleno falla."""
+    """Tags del track. Si vienen de fuera (Spotify), mandan sobre los del video.
+
+    Adivinar a partir del titulo de YouTube es el ultimo recurso: cuando hay
+    ficha de catalogo, es mejor en todo (artista real, disco, pista, ano y una
+    caratula cuadrada de verdad).
+    """
+    de_fuera = track.get("tags")
+    if de_fuera:
+        tags = dict(de_fuera)
+        tags.setdefault("comment", info.get("webpage_url") or "")
+        tags.setdefault("genre", "")
+        # track_total puede venir del disco; si no, de la posicion en la lista.
+        if not tags.get("track_total"):
+            tags["track_total"] = track.get("playlist_count")
+        return tags
+
     # yt-dlp trae estas claves puestas a None cuando `noplaylist` corta la lista,
     # asi que setdefault no las rellenaria: hay que mirar el valor, no la clave.
     if not info.get("playlist_index"):
