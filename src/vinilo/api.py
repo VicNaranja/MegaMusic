@@ -39,6 +39,8 @@ app = FastAPI(title=config.APP_NAME, lifespan=lifespan)
 
 class ResolveRequest(BaseModel):
     url: str
+    # El usuario ha pedido expresamente expandir el mix que traia la URL.
+    todo: bool = False
 
 
 class Track(BaseModel):
@@ -178,14 +180,27 @@ async def mover_varios(request: MoveManyRequest) -> dict:
 @app.post("/api/resolve")
 async def resolve(request: ResolveRequest) -> dict:
     """Expande la URL sin descargar nada, para que se pueda elegir antes."""
+    # El contador corre en el hilo del resolve y publica por el socket, que es
+    # lo unico que la pagina tiene abierto mientras espera la respuesta.
+    def pagina(n: int) -> None:
+        # Solo el numero de pagina: multiplicarlo por un tamano supuesto daba
+        # cifras infladas (2200 "temas" para una lista de 527).
+        manager.emit_from_thread("resolviendo", paginas=n)
+
+    manager.emit("resolviendo", paginas=0)
     try:
-        kind, source, tracks = await asyncio.to_thread(resolve_url, request.url)
+        kind, source, tracks, aviso = await asyncio.to_thread(
+            resolve_url, request.url, request.todo, pagina)
     except Exception as error:
         raise HTTPException(400, f"No pude leer esa URL: {error}")
+    finally:
+        # Pase lo que pase, la pagina deja de esperar.
+        manager.emit("resuelto")
+
     # Un track sin duracion es un video caido: se marca para no poder elegirlo.
     for track in tracks:
         track["available"] = bool(track.get("url")) and track.get("duration") is not None
-    return {"type": kind, "source": source, "tracks": tracks}
+    return {"type": kind, "source": source, "tracks": tracks, "aviso": aviso}
 
 
 @app.post("/api/add")

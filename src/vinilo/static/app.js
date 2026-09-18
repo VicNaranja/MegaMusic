@@ -6,6 +6,8 @@ const estado = {
   destino: "",
   itunes: "",          // carpeta que Musica vigila
   itunesSugerida: "",  // donde crearla si aun no existe
+  ultimaUrl: "",       // para poder reintentar pidiendo el mix entero
+  avisoMix: false,
   hallazgos: [],      // lo que ha devuelto el ultimo resolve
   puestos: new Set(), // hallazgos ya enviados a la cola, para no repetirlos
   items: new Map(),   // id -> item de la cola
@@ -92,18 +94,24 @@ $("carpeta-itunes").onclick = async () => {
 
 // -- izquierda: buscar y elegir -------------------------------------------
 
-$("buscador").onsubmit = async e => {
-  e.preventDefault();
-  const url = $("url").value.trim();
-  if (!url) return;
+async function busca(url, todo = false) {
   $("url").disabled = true;
+  $("error-busqueda").hidden = true;
+  $("buscando").hidden = false;
+  $("buscando-texto").textContent = "Buscando…";
   try {
     const r = await fetch("/api/resolve", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url }),
+      body: JSON.stringify({ url, todo }),
     });
     const datos = await r.json();
-    if (!r.ok) { alert(datos.detail); return; }
+    if (!r.ok) {
+      $("error-busqueda").textContent = datos.detail || "No pude leer esa URL.";
+      $("error-busqueda").hidden = false;
+      return;
+    }
+    estado.ultimaUrl = url;
+    estado.avisoMix = datos.aviso === "mix";
     estado.hallazgos = datos.tracks;
     estado.puestos.clear();
     $("fuente").textContent = datos.source || "Resultado";
@@ -114,14 +122,29 @@ $("buscador").onsubmit = async e => {
     $("hallazgos").hidden = false;
     pintaHallazgos();
     $("url").value = "";
+  } catch (error) {
+    // Un fallo aqui dejaba la pantalla muda y parecia que no habia pasado nada.
+    $("error-busqueda").textContent = "No pude conectar con el servidor: " + error.message;
+    $("error-busqueda").hidden = false;
   } finally {
+    $("buscando").hidden = true;
     $("url").disabled = false;
     $("url").focus();
   }
+}
+
+$("buscador").onsubmit = e => {
+  e.preventDefault();
+  const url = $("url").value.trim();
+  if (url) busca(url);
 };
 
 function pintaHallazgos() {
-  $("lista-hallazgos").innerHTML = estado.hallazgos.map((t, i) => {
+  const cabecera = estado.avisoMix
+    ? `<div class="aviso-lista">Esa URL traía un mix automático de YouTube, así que he cogido
+       solo el vídeo. <a href="#" id="ver-mix">Ver el mix entero</a> (suele tener cientos).</div>`
+    : "";
+  $("lista-hallazgos").innerHTML = cabecera + estado.hallazgos.map((t, i) => {
     const puesto = estado.puestos.has(i);
     const clase = !t.available ? "caida" : puesto ? "puesta" : "";
     const boton = !t.available
@@ -142,13 +165,28 @@ function pintaHallazgos() {
 }
 
 $("lista-hallazgos").onclick = e => {
+  if (e.target.id === "ver-mix") {
+    e.preventDefault();
+    estado.avisoMix = false;
+    busca(estado.ultimaUrl, true);
+    return;
+  }
   const boton = e.target.closest("[data-bajar]");
   if (boton) encola([Number(boton.dataset.bajar)]);
 };
 
-$("todo").onclick = () => encola(
-  estado.hallazgos.map((t, i) => i).filter(i =>
-    estado.hallazgos[i].available && !estado.puestos.has(i)));
+$("todo").onclick = () => {
+  const indices = estado.hallazgos.map((t, i) => i)
+    .filter(i => estado.hallazgos[i].available && !estado.puestos.has(i));
+  // Las descargas van de una en una: 200 temas son horas. Mejor preguntar.
+  if (indices.length > 25) {
+    const minutos = Math.round(indices.length * 25 / 60);
+    if (!confirm(`Vas a encolar ${indices.length} temas.\n\n` +
+                 `Se descargan de uno en uno, así que tardará alrededor de ${minutos} minutos.\n\n` +
+                 `¿Sigo?`)) return;
+  }
+  encola(indices);
+};
 
 $("descartar").onclick = () => {
   $("hallazgos").hidden = true;
@@ -432,6 +470,14 @@ function conecta() {
     if (msg.kind === "state") { estado.items.clear(); msg.items.forEach(guarda); }
     else if (msg.kind === "added") msg.items.forEach(guarda);
     else if (msg.kind === "update") guarda(msg.item);
+    else if (msg.kind === "resolviendo") {
+      // Sin cifra de temas: no se sabe hasta el final. La pagina si es exacta.
+      $("buscando-texto").textContent = msg.paginas > 1
+        ? `Buscando… es una lista larga, va por la página ${msg.paginas}`
+        : "Buscando…";
+      return;
+    }
+    else if (msg.kind === "resuelto") return;
     else if (msg.kind === "removed") msg.ids.forEach(id => {
       estado.items.delete(id);
       estado.marcados.delete(id);

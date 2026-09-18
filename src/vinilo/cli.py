@@ -85,6 +85,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--template", default=naming.DEFAULT_TEMPLATE,
                         help=f"plantilla de ruta (por defecto {naming.DEFAULT_TEMPLATE!r})")
     parser.add_argument("--limit", type=int, default=0, help="procesar solo los N primeros")
+    parser.add_argument("--mix", action="store_true",
+                        help="expandir el mix automatico en vez de coger solo el video")
     args = parser.parse_args(argv)
 
     try:
@@ -98,7 +100,9 @@ def main(argv: list[str] | None = None) -> int:
 
     # 1 - resolver
     print(f"[1/5] resolviendo {args.url}")
-    kind, source_title, tracks = resolve(args.url)
+    kind, source_title, tracks, aviso = resolve(args.url, todo=args.mix)
+    if aviso == "mix":
+        print("      (la URL traia un mix automatico; solo el video. --mix para la lista entera)")
     if args.limit:
         tracks = tracks[: args.limit]
     label = f"lista «{source_title}»" if kind == "playlist" else "video"

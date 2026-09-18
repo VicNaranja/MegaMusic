@@ -47,6 +47,25 @@ h1 span { color: var(--acento); }
 #url:focus { outline: none; border-color: var(--acento); }
 #url::placeholder { color: var(--tenue); }
 
+#buscando { margin-top: .7rem; font-size: 13px; color: var(--tenue); }
+#buscando-texto { display: block; margin-top: .4rem; }
+
+/* Indeterminada a proposito: no se sabe cuantos temas tiene la lista hasta
+   terminar de leerla, y una barra que fuera al 100% estaria inventandoselo. */
+.barra-busca { height: 3px; background: var(--panel-alto); border-radius: 2px; overflow: hidden; }
+.barra-busca > i {
+  display: block; height: 100%; width: 35%; border-radius: 2px;
+  background: var(--acento); animation: recorre 1.1s ease-in-out infinite;
+}
+@keyframes recorre {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(340%); }
+}
+@media (prefers-reduced-motion: reduce) { .barra-busca > i { animation-duration: 3s; } }
+#error-busqueda { margin-top: .7rem; }
+.aviso-lista { padding: .6rem 1rem; font-size: 12px; color: var(--aviso);
+               border-bottom: 1px solid var(--borde); }
+
 .carpetas { display: flex; flex-direction: column; gap: .35rem; margin-top: .6rem; align-items: flex-start; }
 .carpetas button { font-size: 12px; color: var(--tenue);
   background: none; border: 1px solid var(--borde); border-radius: 999px;

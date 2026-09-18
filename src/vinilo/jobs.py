@@ -103,7 +103,7 @@ class Manager:
     def unsubscribe(self, channel: asyncio.Queue) -> None:
         self._subscribers.discard(channel)
 
-    def _emit(self, kind: str, **data: Any) -> None:
+    def emit(self, kind: str, **data: Any) -> None:
         """Publica un evento. Corre siempre en el event loop."""
         event = {"kind": kind, **data}
         for channel in list(self._subscribers):
@@ -117,10 +117,10 @@ class Manager:
                 except (asyncio.QueueEmpty, asyncio.QueueFull):
                     pass
 
-    def _emit_from_thread(self, kind: str, **data: Any) -> None:
+    def emit_from_thread(self, kind: str, **data: Any) -> None:
         """Version para el hilo del worker: no se puede tocar el loop directamente."""
         if self._loop is not None:
-            self._loop.call_soon_threadsafe(lambda: self._emit(kind, **data))
+            self._loop.call_soon_threadsafe(lambda: self.emit(kind, **data))
 
     # -- API de la cola ---------------------------------------------------
 
@@ -154,7 +154,7 @@ class Manager:
             await self._pending.put(item.id)
 
         payload = [i.public() for i in added]
-        self._emit("added", items=payload)
+        self.emit("added", items=payload)
         return payload
 
     def remove(self, ids: list[str]) -> int:
@@ -177,7 +177,7 @@ class Manager:
                 self.order.remove(item_id)
             quitados.append(item_id)
         if quitados:
-            self._emit("removed", ids=quitados)
+            self.emit("removed", ids=quitados)
         return len(quitados)
 
     def finished_ids(self) -> list[str]:
@@ -191,7 +191,7 @@ class Manager:
         if not item or item.status != PENDING:
             return False
         item.status = CANCELLED
-        self._emit("update", item=item.public())
+        self.emit("update", item=item.public())
         return True
 
     # -- el worker --------------------------------------------------------
@@ -222,7 +222,7 @@ class Manager:
                 item.stage = "convirtiendo"
             else:
                 return
-            self._emit_from_thread("update", item=item.public())
+            self.emit_from_thread("update", item=item.public())
 
         return report
 
@@ -239,13 +239,13 @@ class Manager:
             except Exception as error:  # nunca dejar morir al worker
                 if item is not None:
                     item.status, item.error = ERROR, f"{type(error).__name__}: {error}"
-                    self._emit("update", item=item.public())
+                    self.emit("update", item=item.public())
             finally:
                 self._pending.task_done()
 
     async def _run(self, item: Item) -> None:
         item.status, item.stage = ACTIVE, "resolviendo"
-        self._emit("update", item=item.public())
+        self.emit("update", item=item.public())
 
         track = {"url": item.url, "title": item.title,
                  "position": item.position, "playlist_count": item.total}
@@ -257,7 +257,7 @@ class Manager:
             # Solo se llega aqui si fallo la descarga: todo lo posterior degrada.
             item.status, item.stage = ERROR, ""
             item.error = f"{type(error).__name__}: {error}"
-            self._emit("update", item=item.public())
+            self.emit("update", item=item.public())
             return
 
         item.status, item.stage = DONE, ""
@@ -269,4 +269,4 @@ class Manager:
         # `placed=False` significa que el MP3 existe pero se quedo en el temporal.
         if not result.placed:
             item.notes.append("el fichero se quedo en la carpeta temporal")
-        self._emit("update", item=item.public())
+        self.emit("update", item=item.public())
