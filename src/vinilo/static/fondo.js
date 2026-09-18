@@ -28,6 +28,10 @@
   const alAzar = lista => lista[Math.floor(Math.random() * lista.length)];
 
   let columnas = 0, filas = 0, tope = 0;
+  // La rejilla casi nunca cabe en un numero exacto de celdas. El sobrante se
+  // manda arriba y a los lados, nunca abajo: si no, la ultima fila asoma por
+  // debajo del borde y las piezas parecen hundidas.
+  let margenX = 0, margenY = 0;
   let ocupadas = [];      // ocupadas[fila][columna] = color o null
   let cayendo = null;
   let siguiente = 0;
@@ -49,6 +53,8 @@
 
     columnas = Math.ceil(window.innerWidth / CELDA);
     filas = Math.ceil(window.innerHeight / CELDA);
+    margenX = (window.innerWidth - columnas * CELDA) / 2;   // reparte a los lados
+    margenY = window.innerHeight - filas * CELDA;           // pega el suelo abajo
     tope = Math.floor(filas * (1 - ALTURA_MONTON));
     ocupadas = Array.from({ length: filas }, () => Array(columnas).fill(null));
     cayendo = null;
@@ -139,12 +145,16 @@
 
     for (let f = 0; f < filas; f++) {
       for (let c = 0; c < columnas; c++) {
-        if (ocupadas[f][c]) cuadrado(c * CELDA, f * CELDA, ocupadas[f][c]);
+        if (ocupadas[f][c]) {
+          cuadrado(c * CELDA + margenX, f * CELDA + margenY, ocupadas[f][c]);
+        }
       }
     }
     if (cayendo) {
-      cayendo.celdas.forEach(([x, y]) =>
-        cuadrado((cayendo.columna + x) * CELDA, cayendo.y + y * CELDA, cayendo.color));
+      cayendo.celdas.forEach(([x, y]) => cuadrado(
+        (cayendo.columna + x) * CELDA + margenX,
+        cayendo.y + y * CELDA + margenY,
+        cayendo.color));
     }
   }
 
