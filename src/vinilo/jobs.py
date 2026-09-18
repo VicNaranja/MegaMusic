@@ -157,6 +157,34 @@ class Manager:
         self._emit("added", items=payload)
         return payload
 
+    def remove(self, ids: list[str]) -> int:
+        """Quita filas de la cola. No borra nada del disco: solo deja de listarlas.
+
+        Lo que aun no ha empezado queda marcado como cancelado ademas, para que
+        el worker lo salte cuando le llegue el turno.
+        """
+        quitados = []
+        for item_id in ids:
+            item = self.items.get(item_id)
+            if item is None:
+                continue
+            if item.status == PENDING:
+                item.status = CANCELLED
+            elif item.status == ACTIVE:
+                continue  # se esta descargando ahora mismo: no se toca
+            self.items.pop(item_id, None)
+            if item_id in self.order:
+                self.order.remove(item_id)
+            quitados.append(item_id)
+        if quitados:
+            self._emit("removed", ids=quitados)
+        return len(quitados)
+
+    def finished_ids(self) -> list[str]:
+        """Lo ya terminado, para el boton de limpiar."""
+        return [i for i in self.order
+                if self.items[i].status in (DONE, ERROR, CANCELLED)]
+
     def cancel(self, item_id: str) -> bool:
         """Solo cancela lo que aun no ha empezado: yt-dlp no se interrumpe limpio."""
         item = self.items.get(item_id)

@@ -78,6 +78,10 @@ class MoveManyRequest(BaseModel):
     paths: list[str]
 
 
+class RemoveRequest(BaseModel):
+    ids: list[str]
+
+
 class BulkTagsRequest(BaseModel):
     """Un mismo cambio sobre varios ficheros: corregir el artista de un disco entero."""
 
@@ -204,6 +208,18 @@ async def cancel(item_id: str) -> dict:
     if not manager.cancel(item_id):
         raise HTTPException(409, "Ese track ya ha empezado o no existe")
     return {"ok": True}
+
+
+@app.post("/api/items/quitar")
+async def quitar(request: RemoveRequest) -> dict:
+    """Saca filas de la cola sin tocar los ficheros descargados."""
+    return {"removed": manager.remove(request.ids)}
+
+
+@app.post("/api/items/limpiar")
+async def limpiar() -> dict:
+    """Vacia la cola de todo lo terminado; lo que sigue bajando se queda."""
+    return {"removed": manager.remove(manager.finished_ids())}
 
 
 @app.get("/api/tags")

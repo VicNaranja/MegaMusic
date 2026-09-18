@@ -114,6 +114,12 @@ h1 span { color: var(--acento); }
 .estado.done { color: var(--ok); font-size: 15px; }
 .estado.error { color: var(--error); }
 
+button.quitar {
+  background: none; border: 0; color: var(--tenue); cursor: pointer;
+  font-size: 14px; padding: .2rem .35rem; line-height: 1; border-radius: 5px;
+}
+button.quitar:hover { color: var(--error); background: var(--fondo); }
+
 .barra { height: 3px; background: var(--fondo); border-radius: 2px; margin-top: .35rem; }
 .barra > i { display: block; height: 100%; background: var(--acento);
              border-radius: 2px; transition: width .2s linear; }

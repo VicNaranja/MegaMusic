@@ -189,6 +189,7 @@ function pintaCola() {
   marca.checked = listos.length > 0 && listos.every(i => estado.marcados.has(i.id));
   marca.indeterminate = !marca.checked && listos.some(i => estado.marcados.has(i.id));
 
+  $("limpiar").hidden = !items.some(i => i.status !== "active" && i.status !== "pending");
   $("items").innerHTML = items.map(pintaFila).join("");
   if (estado.abierta) {
     const fila = document.querySelector(`[data-id="${estado.abierta}"]`);
@@ -226,11 +227,29 @@ function pintaFila(item) {
         ${item.notes.map(n => `<div class="nota">aviso: ${escapa(n)}</div>`).join("")}
       </div>
       <div class="estado ${item.status}">${item.status === "active" ? escapa(item.stage) : ESTADOS[item.status]}</div>
+      ${item.status === "active" ? "" : `<button class="quitar" data-quitar="${item.id}"
+              title="Quitar de la lista (no borra el fichero)">✕</button>`}
     </div>
   </div>`;
 }
 
+$("limpiar").onclick = async () => {
+  await fetch("/api/items/limpiar", { method: "POST" });
+};
+
 $("items").onclick = async e => {
+  const quitar = e.target.closest("[data-quitar]");
+  if (quitar) {
+    e.stopPropagation();
+    const id = quitar.dataset.quitar;
+    estado.marcados.delete(id);
+    if (estado.abierta === id) estado.abierta = null;
+    await fetch("/api/items/quitar", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: [id] }),
+    });
+    return;
+  }
   const marca = e.target.closest("[data-marca]");
   if (marca) {
     const id = marca.dataset.marca;
@@ -260,9 +279,17 @@ async function abreTags(id, fila) {
   if (fila.querySelector(".tags")) return;
   const item = estado.items.get(id);
   // La verdad son los tags del fichero, no los que creimos escribir.
-  const tags = await (await fetch(`/api/tags?path=${encodeURIComponent(item.path)}`)).json();
+  const respuesta = await fetch(`/api/tags?path=${encodeURIComponent(item.path)}`);
   const caja = document.createElement("div");
   caja.className = "tags";
+  if (!respuesta.ok) {
+    // Lo han movido o borrado por fuera: mejor decirlo que abrir un editor inutil.
+    caja.innerHTML = `<div class="fallo">El fichero ya no está en ${escapa(item.path)}.
+      Lo habrás movido o borrado desde el Finder.</div>`;
+    fila.append(caja);
+    return;
+  }
+  const tags = await respuesta.json();
   caja.innerHTML = `
     <div class="campos">
       ${CAMPOS.map(([clave, etiqueta, ancho]) => `
@@ -405,6 +432,11 @@ function conecta() {
     if (msg.kind === "state") { estado.items.clear(); msg.items.forEach(guarda); }
     else if (msg.kind === "added") msg.items.forEach(guarda);
     else if (msg.kind === "update") guarda(msg.item);
+    else if (msg.kind === "removed") msg.ids.forEach(id => {
+      estado.items.delete(id);
+      estado.marcados.delete(id);
+      if (estado.abierta === id) estado.abierta = null;
+    });
     pintaCola();
   };
   // El servidor se reinicia al empaquetar; la pagina debe volver sola.
