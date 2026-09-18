@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-APP_NAME = "Vinilo"
+APP_NAME = "MegaMusic"
+APP_NAME_ANTERIOR = "Vinilo"  # para no perder los ajustes al renombrar
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SUPPORT_DIR = Path.home() / "Library" / "Application Support" / APP_NAME
@@ -46,6 +47,7 @@ def tmp_dir(dest: Path) -> Path:
 
 
 SETTINGS_FILE = SUPPORT_DIR / "settings.json"
+SETTINGS_ANTERIOR = Path.home() / "Library" / "Application Support" / APP_NAME_ANTERIOR / "settings.json"
 
 # Donde Musica vigila para importar solo lo que aparezca. El nombre cambia con
 # la version y el idioma, asi que se prueban todos los sitios conocidos.
@@ -110,10 +112,12 @@ def sugerencia_autoadd() -> str:
 def load_settings() -> dict:
     """Ajustes guardados, con los valores por defecto rellenados."""
     datos = {}
-    try:
-        datos = json.loads(SETTINGS_FILE.read_text())
-    except (OSError, ValueError):
-        pass  # primera ejecucion o fichero corrupto: se parte de cero
+    for fichero in (SETTINGS_FILE, SETTINGS_ANTERIOR):
+        try:
+            datos = json.loads(fichero.read_text())
+            break  # el del nombre viejo solo se mira si no hay uno nuevo
+        except (OSError, ValueError):
+            continue  # primera ejecucion o fichero corrupto: se parte de cero
     datos.setdefault("dest", str(DEFAULT_DEST))
     datos.setdefault("quality", DEFAULT_QUALITY)
     # Un ajuste que apunta a una carpeta que ya no existe (disco desconectado,

@@ -2,13 +2,14 @@
 <html lang="es">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vinilo</title>
+<title>MegaMusic</title>
 <link rel="stylesheet" href="/static/app.css">
+<canvas id="fondo" aria-hidden="true"></canvas>
 
 <div class="app">
   <!-- Izquierda: buscar y elegir -->
   <section class="izquierda">
-    <h1>Vinilo<span>.</span></h1>
+    <h1 class="logo">Mega<span>Music</span></h1>
 
     <form id="buscador">
       <input id="url" placeholder="Pega la URL de un vídeo o una lista de YouTube"
@@ -71,5 +72,6 @@
   </footer>
 </aside>
 
+<script src="/static/fondo.js"></script>
 <script src="/static/app.js"></script>
 </html>

@@ -1,4 +1,4 @@
-// Vinilo: vanilla, sin paso de build. Dos partes: izquierda se elige, derecha se descarga.
+// MegaMusic: vanilla, sin paso de build. Dos partes: izquierda se elige, derecha se descarga.
 
 const $ = id => document.getElementById(id);
 

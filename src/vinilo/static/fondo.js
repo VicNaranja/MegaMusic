@@ -1,0 +1,176 @@
+// Fondo: piezas de Tetris cayendo y apilandose hasta media pantalla.
+//
+// Es decoracion, asi que manda la discrecion: contorno de neon y relleno casi
+// transparente, nunca bloques solidos que compitan con la cola. La colision es
+// de verdad, celda a celda, porque un monton con piezas superpuestas se nota.
+(() => {
+  const lienzo = document.getElementById("fondo");
+  if (!lienzo) return;
+  const pincel = lienzo.getContext("2d", { alpha: true });
+
+  const CELDA = 26;          // lado de cada cuadradito, en px
+  const ALTURA_MONTON = 0.5; // hasta donde puede crecer, en alto de pantalla
+  const CAIDA = 2.4;         // px por fotograma
+  const PAUSA = [220, 900];  // ms entre piezas, al azar
+
+  // Los siete tetrominos de siempre, como coordenadas de celda.
+  const PIEZAS = [
+    { celdas: [[0,0],[1,0],[2,0],[3,0]], color: "#22d3ee" }, // I
+    { celdas: [[0,0],[1,0],[0,1],[1,1]], color: "#fbbf24" }, // O
+    { celdas: [[1,0],[0,1],[1,1],[2,1]], color: "#c084fc" }, // T
+    { celdas: [[0,0],[0,1],[1,1],[2,1]], color: "#60a5fa" }, // J
+    { celdas: [[2,0],[0,1],[1,1],[2,1]], color: "#fb923c" }, // L
+    { celdas: [[1,0],[2,0],[0,1],[1,1]], color: "#4ade80" }, // S
+    { celdas: [[0,0],[1,0],[1,1],[2,1]], color: "#f472b6" }, // Z
+  ];
+
+  const azar = (a, b) => a + Math.random() * (b - a);
+  const alAzar = lista => lista[Math.floor(Math.random() * lista.length)];
+
+  let columnas = 0, filas = 0, tope = 0;
+  let ocupadas = [];      // ocupadas[fila][columna] = color o null
+  let cayendo = null;
+  let siguiente = 0;
+  let animando = true;
+
+  function gira(celdas) {
+    // Rotacion de 90 grados; el ancho y el alto se intercambian.
+    const alto = Math.max(...celdas.map(c => c[1])) + 1;
+    return celdas.map(([x, y]) => [alto - 1 - y, x]);
+  }
+
+  function dimensiona() {
+    const escala = window.devicePixelRatio || 1;
+    lienzo.width = Math.floor(window.innerWidth * escala);
+    lienzo.height = Math.floor(window.innerHeight * escala);
+    lienzo.style.width = window.innerWidth + "px";
+    lienzo.style.height = window.innerHeight + "px";
+    pincel.setTransform(escala, 0, 0, escala, 0, 0);
+
+    columnas = Math.ceil(window.innerWidth / CELDA);
+    filas = Math.ceil(window.innerHeight / CELDA);
+    tope = Math.floor(filas * (1 - ALTURA_MONTON));
+    ocupadas = Array.from({ length: filas }, () => Array(columnas).fill(null));
+    cayendo = null;
+    if (reducido()) rellena();  // sin animacion: el monton ya hecho
+  }
+
+  const reducido = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function nueva() {
+    const base = alAzar(PIEZAS);
+    let celdas = base.celdas;
+    for (let i = Math.floor(azar(0, 4)); i > 0; i--) celdas = gira(celdas);
+    const ancho = Math.max(...celdas.map(c => c[0])) + 1;
+    return {
+      celdas,
+      color: base.color,
+      columna: Math.floor(azar(0, Math.max(1, columnas - ancho + 1))),
+      y: -Math.max(...celdas.map(c => c[1])) * CELDA - CELDA,
+    };
+  }
+
+  function choca(pieza, fila) {
+    return pieza.celdas.some(([x, y]) => {
+      const f = fila + y, c = pieza.columna + x;
+      if (f >= filas) return true;              // el suelo
+      if (f < 0) return false;
+      return ocupadas[f][c] !== null;           // otra pieza
+    });
+  }
+
+  function posa(pieza, fila) {
+    pieza.celdas.forEach(([x, y]) => {
+      const f = fila + y, c = pieza.columna + x;
+      if (f >= 0 && f < filas && c >= 0 && c < columnas) ocupadas[f][c] = pieza.color;
+    });
+  }
+
+  function lleno() {
+    // Deja de generar cuando el monton alcanza la altura marcada.
+    return ocupadas[tope]?.some(celda => celda !== null);
+  }
+
+  function rellena() {
+    // Version estatica para quien no quiere animaciones: se apila de golpe.
+    for (let intento = 0; intento < 400 && !lleno(); intento++) {
+      const pieza = nueva();
+      let fila = 0;
+      while (!choca(pieza, fila + 1)) fila++;
+      posa(pieza, fila);
+    }
+    dibuja();
+  }
+
+  function cuadrado(x, y, color) {
+    pincel.fillStyle = color;
+    pincel.globalAlpha = 0.07;
+    pincel.fillRect(x + 1, y + 1, CELDA - 2, CELDA - 2);
+    pincel.globalAlpha = 0.32;
+    pincel.strokeStyle = color;
+    pincel.lineWidth = 1.5;
+    pincel.strokeRect(x + 1.5, y + 1.5, CELDA - 3, CELDA - 3);
+    pincel.globalAlpha = 1;
+  }
+
+  function dibuja() {
+    pincel.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+    // Resplandor bajo el monton: es de donde sale el aire ochentero, no de
+    // adornos extra. Cian por un lado, magenta por el otro.
+    const alto = window.innerHeight;
+    const brillo = pincel.createLinearGradient(0, alto * 0.55, window.innerWidth, alto);
+    brillo.addColorStop(0, "rgba(34, 211, 238, 0.07)");
+    brillo.addColorStop(0.5, "rgba(168, 85, 247, 0.05)");
+    brillo.addColorStop(1, "rgba(236, 72, 153, 0.07)");
+    pincel.fillStyle = brillo;
+    pincel.fillRect(0, alto * 0.5, window.innerWidth, alto * 0.5);
+
+    for (let f = 0; f < filas; f++) {
+      for (let c = 0; c < columnas; c++) {
+        if (ocupadas[f][c]) cuadrado(c * CELDA, f * CELDA, ocupadas[f][c]);
+      }
+    }
+    if (cayendo) {
+      cayendo.celdas.forEach(([x, y]) =>
+        cuadrado((cayendo.columna + x) * CELDA, cayendo.y + y * CELDA, cayendo.color));
+    }
+  }
+
+  function paso(ahora) {
+    if (!animando) return;
+    if (!cayendo && !lleno() && ahora >= siguiente) cayendo = nueva();
+
+    if (cayendo) {
+      cayendo.y += CAIDA;
+      const fila = Math.round(cayendo.y / CELDA);
+      if (choca(cayendo, fila + 1)) {
+        posa(cayendo, fila);
+        cayendo = null;
+        siguiente = ahora + azar(...PAUSA);
+      }
+    }
+    dibuja();
+    requestAnimationFrame(paso);
+  }
+
+  // Con la pestana de fondo no tiene sentido gastar bateria dibujando.
+  document.addEventListener("visibilitychange", () => {
+    animando = !document.hidden && !reducido();
+    if (animando) requestAnimationFrame(paso);
+  });
+
+  let remolon;
+  window.addEventListener("resize", () => {
+    clearTimeout(remolon);
+    remolon = setTimeout(dimensiona, 200);
+  });
+
+  dimensiona();
+  if (!reducido()) {
+    siguiente = performance.now();
+    requestAnimationFrame(paso);
+  } else {
+    animando = false;
+  }
+})();

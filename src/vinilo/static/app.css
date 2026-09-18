@@ -1,5 +1,15 @@
 /* Oscuro fijo: esto es un reproductor, no una herramienta de sistema.
    Dos columnas: a la izquierda se busca y se elige, a la derecha se descarga. */
+
+/* Servida desde aqui, no desde Google: asi funciona sin conexion y seguira
+   funcionando dentro del .app. Es variable, con lo que un fichero da todos
+   los pesos. */
+@font-face {
+  font-family: "Orbitron";
+  src: url("/static/fonts/orbitron.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
 :root {
   --fondo: #0e0e11;
   --panel: #17171c;
@@ -16,6 +26,11 @@
 
 * { box-sizing: border-box; }
 
+#fondo {
+  position: fixed; inset: 0; z-index: 0;
+  pointer-events: none;  /* decoracion: no debe tragarse ni un clic */
+}
+
 body {
   margin: 0;
   background: var(--fondo);
@@ -25,6 +40,7 @@ body {
 }
 
 .app {
+  position: relative; z-index: 1;  /* por encima del monton */
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 2rem;
@@ -36,8 +52,18 @@ body {
 @media (max-width: 62rem) { .app { grid-template-columns: minmax(0, 1fr); } }
 
 /* -- columna izquierda -------------------------------------------------- */
-h1 { font-size: 1.6rem; margin: 0 0 1.2rem; letter-spacing: -.02em; }
-h1 span { color: var(--acento); }
+.logo {
+  font-family: "Orbitron", ui-sans-serif, system-ui, sans-serif;
+  font-size: 2rem; font-weight: 800; margin: 0 0 1.4rem;
+  letter-spacing: .06em; text-transform: uppercase; line-height: 1;
+  /* Degradado cian a magenta: el neon de la epoca, sin pasarse. */
+  background: linear-gradient(100deg, #22d3ee 0%, #a78bfa 45%, #f472b6 100%);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+  /* El halo va detras del texto, que si lleva el degradado encima se apaga. */
+  filter: drop-shadow(0 0 14px rgba(168, 85, 247, .45));
+}
+.logo span { font-weight: 500; }
 
 #url {
   width: 100%; padding: 1rem 1.1rem; font: inherit; font-size: 16px;
@@ -76,7 +102,9 @@ h1 span { color: var(--acento); }
 .carpetas button.sin-configurar { border-style: dashed; }
 
 .tarjeta {
-  background: var(--panel); border: 1px solid var(--borde);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  border: 1px solid var(--borde);
   border-radius: var(--radio); overflow: hidden;
 }
 .tarjeta > header {
