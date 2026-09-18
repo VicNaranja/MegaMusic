@@ -12,8 +12,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import config, metadata, naming, tagger
-from .downloader import download_audio
+from . import config, naming, pipeline
 from .resolver import resolve
 
 BAR_WIDTH = 28
@@ -73,77 +72,6 @@ class Progress:
         sys.stdout.flush()
 
 
-def _autofill(info: dict, track: dict, notes: list[str]) -> dict:
-    """Tags automaticos, con un minimo garantizado si el autorrelleno falla."""
-    # yt-dlp trae estas claves puestas a None cuando `noplaylist` corta la lista,
-    # asi que setdefault no las rellenaria: hay que mirar el valor, no la clave.
-    if not info.get("playlist_index"):
-        info["playlist_index"] = track.get("position")
-    if not info.get("playlist_count"):
-        info["playlist_count"] = track.get("playlist_count")
-    try:
-        return metadata.autofill(info)
-    except Exception as error:
-        notes.append(f"autorrelleno fallido ({type(error).__name__}), tags minimos")
-        return {
-            "title": info.get("title") or track.get("title") or info.get("id") or "Sin titulo",
-            "artist": info.get("uploader") or "Artista desconocido",
-            "thumbnail": info.get("thumbnail"),
-        }
-
-
-def _place(temp_path: Path, dest: Path, tags: dict, template: str, notes: list[str]) -> Path:
-    """Mueve el MP3 al destino. Si la ruta con carpetas no se puede crear,
-    cae a un fichero plano en la raiz; y si tampoco, lo deja donde este.
-
-    Lo que nunca hace es lanzar: en este punto el MP3 ya existe y perderlo de
-    vista seria el peor resultado posible.
-    """
-    for candidate in (
-        lambda: naming.build_path(dest, tags, template=template),
-        lambda: naming.flat_path(dest, tags),
-        lambda: Path(dest, f"{temp_path.stem}.mp3"),
-    ):
-        try:
-            final = naming.unique_path(candidate())
-            final.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(temp_path), str(final))
-            return final
-        except Exception as error:
-            notes.append(f"ruta descartada ({type(error).__name__}: {error})")
-    notes.append("no se pudo mover: el MP3 se queda en la carpeta temporal")
-    return temp_path
-
-
-def process(track: dict, dest: Path, quality: str, template: str) -> tuple[Path, list[str]]:
-    """Etapas 2 a 5 para un unico track.
-
-    Solo la descarga puede dar un track por perdido. En cuanto el MP3 existe,
-    ningun problema de metadatos impide que acabe en el destino: los tags y la
-    ruta ordenada son mejoras, no requisitos.
-    """
-    tmp = config.tmp_dir(dest)
-    notes: list[str] = []
-
-    # 2 - descargar (y 3 - convertir, que hace el postprocesador de yt-dlp)
-    info = download_audio(track["url"], tmp, quality=quality, on_progress=Progress())
-    temp_path = Path(info["filepath"])
-
-    # 4 - etiquetar
-    tags = _autofill(info, track, notes)
-    artwork = tagger.fetch_artwork(tags.get("thumbnail"))
-    try:
-        written, problems = tagger.write_tags(temp_path, tags, artwork)
-    except Exception as error:  # red de seguridad: write_tags ya no deberia lanzar
-        written, problems = 0, [f"{type(error).__name__}: {error}"]
-    notes.extend(f"tag {problem}" for problem in problems)
-    art_note = f", caratula {_human_bytes(len(artwork))}" if artwork else ", sin caratula"
-    print(f"    {written} frames ID3v2.4{art_note}")
-
-    # 5 - colocar
-    return _place(temp_path, dest, tags, template, notes), notes
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="vinilo",
@@ -183,16 +111,18 @@ def main(argv: list[str] | None = None) -> int:
         head = f"[{track['position']}/{len(tracks)}]" if kind == "playlist" else "[2/5]"
         print(f"{head} {track['title']}")
         try:
-            final, notes = process(track, dest, args.quality, args.template)
+            result = pipeline.process(track, dest, args.quality, args.template, Progress())
         except Exception as error:  # una caida no debe tumbar la cola entera
             print(f"    fallo: {type(error).__name__}: {error}")
             failed.append((track["title"], str(error)))
             continue
-        done.append(final)
-        for note in notes:
+        art = f", caratula {_human_bytes(result.artwork_bytes)}" if result.artwork_bytes else ", sin caratula"
+        print(f"    {result.frames} frames ID3v2.4{art}")
+        done.append(result.path)
+        for note in result.notes:
             warned.append((track["title"], note))
             print(f"    aviso: {note}")
-        print(f"    -> {final}\n")
+        print(f"    -> {result.path}\n")
 
     # limpieza del temporal si quedo vacio
     tmp = dest / config.TMP_DIRNAME

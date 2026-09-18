@@ -1,0 +1,84 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Vinilo (pruebas)</title>
+<style>
+  body { font: 15px system-ui; margin: 2rem auto; max-width: 52rem; }
+  header { display: flex; gap: .5rem; margin-bottom: 1rem; }
+  input { flex: 1; padding: .5rem; font: inherit; }
+  button { padding: .5rem .9rem; font: inherit; }
+  #dest { font: 12px ui-monospace, monospace; color: #666; margin-bottom: 1rem; }
+  li { list-style: none; border-top: 1px solid #ddd; padding: .6rem 0; }
+  .fila { display: flex; justify-content: space-between; gap: 1rem; }
+  progress { width: 100%; height: 6px; }
+  .meta, .nota { font-size: 12px; color: #666; }
+  .nota { color: #a60; }
+  .error { color: #c00; }
+  .done { color: #070; }
+</style>
+
+<header>
+  <input id="url" placeholder="URL de un video o una lista de YouTube">
+  <button id="add">Descargar</button>
+</header>
+<div id="dest"></div>
+<ul id="lista"></ul>
+
+<script>
+// Pagina de pruebas, no la interfaz final: existe para ver moverse la cola.
+const filas = new Map();
+let destino = "";
+
+const fmt = n => !n ? "" : n > 1048576 ? (n/1048576).toFixed(1)+" MB" : (n/1024).toFixed(0)+" KB";
+
+function pinta(item) {
+  let li = filas.get(item.id);
+  if (!li) { li = document.createElement("li"); filas.set(item.id, li); lista.append(li); }
+  const pct = Math.round(item.progress * 100);
+  const vel = item.speed ? fmt(item.speed) + "/s" : "";
+  const estado = { pending:"en espera", active:item.stage||"trabajando",
+                   done:"listo", error:"error", cancelled:"cancelado" }[item.status];
+  li.innerHTML = `
+    <div class="fila"><strong>${item.position}. ${item.title}</strong>
+      <span class="${item.status}">${estado}</span></div>
+    ${item.status === "active" ? `<progress value="${pct}" max="100"></progress>
+      <div class="meta">${pct}% · ${fmt(item.downloaded)}/${fmt(item.size)} ${vel}</div>` : ""}
+    ${item.path ? `<div class="meta">${item.path}</div>` : ""}
+    ${item.error ? `<div class="error">${item.error}</div>` : ""}
+    ${item.notes.map(n => `<div class="nota">aviso: ${n}</div>`).join("")}`;
+}
+
+async function cargar() {
+  const s = await (await fetch("/api/state")).json();
+  destino = s.dest;
+  dest.textContent = "destino: " + destino + "  ·  " + s.quality + " kbps  ·  " +
+                     (s.concurrency === 1 ? "secuencial" : s.concurrency + " a la vez");
+  s.items.forEach(pinta);
+}
+
+add.onclick = async () => {
+  const valor = url.value.trim();
+  if (!valor) return;
+  add.disabled = true;
+  const r = await fetch("/api/add", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ url: valor, dest: destino }),
+  });
+  if (!r.ok) alert((await r.json()).detail);
+  else url.value = "";
+  add.disabled = false;
+};
+url.onkeydown = e => { if (e.key === "Enter") add.click(); };
+
+function conecta() {
+  const ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onmessage = e => {
+    const msg = JSON.parse(e.data);
+    if (msg.kind === "state") { filas.clear(); lista.innerHTML = ""; msg.items.forEach(pinta); }
+    else if (msg.kind === "added") msg.items.forEach(pinta);
+    else if (msg.kind === "update") pinta(msg.item);
+  };
+  ws.onclose = () => setTimeout(conecta, 1000);  // el .app se reinicia, la pagina no
+}
+
+cargar(); conecta();
+</script>

@@ -1,0 +1,244 @@
+"""Cola de descargas y bus de eventos.
+
+Secuencial por decision: un worker cada vez. YouTube limita el ritmo, la
+ganancia en listas normales es pequena y la interfaz se simplifica mucho al
+tener un unico track activo. Subir a varios es cambiar `config.DEFAULT_CONCURRENCY`:
+el diseno es el mismo, N tareas consumiendo la misma cola.
+
+Lo que no es negociable es el hilo. yt-dlp bloquea, asi que el trabajo va en
+`asyncio.to_thread`; si corriera en el event loop, el servidor dejaria de
+responder y de emitir progreso durante cada descarga.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from . import config, naming, pipeline
+from .resolver import resolve
+
+PENDING, ACTIVE, DONE, ERROR, CANCELLED = "pending", "active", "done", "error", "cancelled"
+
+# El mismo limite que ya usaba la CLI: yt-dlp emite cientos de eventos por
+# segundo y no tiene sentido empujarlos todos por el socket.
+THROTTLE = 0.25
+# Si un cliente no consume, se descartan los eventos viejos antes que crecer
+# sin limite: el progreso caduca solo.
+BACKLOG = 64
+
+
+@dataclass
+class Item:
+    """Un track en la cola. Lo que la interfaz pinta en una fila."""
+
+    id: str
+    url: str
+    title: str
+    position: int
+    total: int
+    dest: Path
+    quality: str
+    template: str
+    status: str = PENDING
+    stage: str = ""
+    progress: float = 0.0
+    speed: float | None = None
+    downloaded: int = 0
+    size: int = 0
+    path: str | None = None
+    error: str | None = None
+    notes: list[str] = field(default_factory=list)
+    tags: dict = field(default_factory=dict)
+
+    def public(self) -> dict[str, Any]:
+        """Lo que viaja al navegador: sin rutas internas ni objetos Path."""
+        return {
+            "id": self.id, "url": self.url, "title": self.title,
+            "position": self.position, "total": self.total,
+            "status": self.status, "stage": self.stage,
+            "progress": round(self.progress, 4), "speed": self.speed,
+            "downloaded": self.downloaded, "size": self.size,
+            "path": self.path, "error": self.error,
+            "notes": list(self.notes), "tags": dict(self.tags),
+        }
+
+
+class Manager:
+    """Guarda la cola, la recorre y avisa a quien este suscrito."""
+
+    def __init__(self, concurrency: int = config.DEFAULT_CONCURRENCY) -> None:
+        self.concurrency = max(1, concurrency)
+        self.items: dict[str, Item] = {}
+        self.order: list[str] = []
+        self._pending: asyncio.Queue[str] = asyncio.Queue()
+        self._subscribers: set[asyncio.Queue] = set()
+        self._workers: list[asyncio.Task] = []
+        self._loop: asyncio.AbstractEventLoop | None = None
+
+    # -- ciclo de vida ----------------------------------------------------
+
+    async def start(self) -> None:
+        self._loop = asyncio.get_running_loop()
+        self._workers = [asyncio.create_task(self._worker(n)) for n in range(self.concurrency)]
+
+    async def stop(self) -> None:
+        for task in self._workers:
+            task.cancel()
+        await asyncio.gather(*self._workers, return_exceptions=True)
+        self._workers.clear()
+
+    # -- suscripcion ------------------------------------------------------
+
+    def subscribe(self) -> asyncio.Queue:
+        channel: asyncio.Queue = asyncio.Queue(maxsize=BACKLOG)
+        self._subscribers.add(channel)
+        return channel
+
+    def unsubscribe(self, channel: asyncio.Queue) -> None:
+        self._subscribers.discard(channel)
+
+    def _emit(self, kind: str, **data: Any) -> None:
+        """Publica un evento. Corre siempre en el event loop."""
+        event = {"kind": kind, **data}
+        for channel in list(self._subscribers):
+            try:
+                channel.put_nowait(event)
+            except asyncio.QueueFull:
+                # Cliente lento: tiramos lo mas viejo, que es progreso caducado.
+                try:
+                    channel.get_nowait()
+                    channel.put_nowait(event)
+                except (asyncio.QueueEmpty, asyncio.QueueFull):
+                    pass
+
+    def _emit_from_thread(self, kind: str, **data: Any) -> None:
+        """Version para el hilo del worker: no se puede tocar el loop directamente."""
+        if self._loop is not None:
+            self._loop.call_soon_threadsafe(lambda: self._emit(kind, **data))
+
+    # -- API de la cola ---------------------------------------------------
+
+    def snapshot(self) -> list[dict]:
+        return [self.items[i].public() for i in self.order]
+
+    async def add(
+        self,
+        url: str,
+        dest: Path,
+        quality: str = config.DEFAULT_QUALITY,
+        template: str = naming.DEFAULT_TEMPLATE,
+    ) -> dict:
+        """Resuelve la URL y encola sus tracks. Devuelve el resumen de la fuente."""
+        # resolve va a la red: fuera del event loop tambien.
+        kind, source, tracks = await asyncio.to_thread(resolve, url)
+
+        added: list[Item] = []
+        for track in tracks:
+            item = Item(
+                id=uuid.uuid4().hex[:12],
+                url=track["url"],
+                title=track["title"],
+                position=track["position"],
+                total=track["playlist_count"],
+                dest=Path(dest),
+                quality=quality,
+                template=template,
+            )
+            self.items[item.id] = item
+            self.order.append(item.id)
+            added.append(item)
+            await self._pending.put(item.id)
+
+        self._emit("added", items=[i.public() for i in added], source=source, type=kind)
+        return {"type": kind, "source": source, "items": [i.public() for i in added]}
+
+    def cancel(self, item_id: str) -> bool:
+        """Solo cancela lo que aun no ha empezado: yt-dlp no se interrumpe limpio."""
+        item = self.items.get(item_id)
+        if not item or item.status != PENDING:
+            return False
+        item.status = CANCELLED
+        self._emit("update", item=item.public())
+        return True
+
+    # -- el worker --------------------------------------------------------
+
+    def _hook(self, item: Item):
+        """Hook de progreso de yt-dlp. Corre en el hilo, no en el loop."""
+        last = 0.0
+
+        def report(event: dict) -> None:
+            nonlocal last
+            status = event.get("status")
+            if status == "downloading":
+                now = time.monotonic()
+                if now - last < THROTTLE:
+                    return
+                last = now
+                done = event.get("downloaded_bytes") or 0
+                size = event.get("total_bytes") or event.get("total_bytes_estimate") or 0
+                item.stage = "descargando"
+                item.downloaded, item.size = done, size
+                item.progress = (done / size) if size else 0.0
+                item.speed = event.get("speed")
+            elif status == "finished":
+                item.stage = "convirtiendo"
+                item.progress = 1.0
+                item.speed = None
+            elif status == "started":  # postprocessor
+                item.stage = "convirtiendo"
+            else:
+                return
+            self._emit_from_thread("update", item=item.public())
+
+        return report
+
+    async def _worker(self, number: int) -> None:
+        while True:
+            item_id = await self._pending.get()
+            item = self.items.get(item_id)
+            try:
+                if item is None or item.status == CANCELLED:
+                    continue
+                await self._run(item)
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:  # nunca dejar morir al worker
+                if item is not None:
+                    item.status, item.error = ERROR, f"{type(error).__name__}: {error}"
+                    self._emit("update", item=item.public())
+            finally:
+                self._pending.task_done()
+
+    async def _run(self, item: Item) -> None:
+        item.status, item.stage = ACTIVE, "resolviendo"
+        self._emit("update", item=item.public())
+
+        track = {"url": item.url, "title": item.title,
+                 "position": item.position, "playlist_count": item.total}
+        try:
+            result = await asyncio.to_thread(
+                pipeline.process, track, item.dest, item.quality, item.template, self._hook(item),
+            )
+        except Exception as error:
+            # Solo se llega aqui si fallo la descarga: todo lo posterior degrada.
+            item.status, item.stage = ERROR, ""
+            item.error = f"{type(error).__name__}: {error}"
+            self._emit("update", item=item.public())
+            return
+
+        item.status, item.stage = DONE, ""
+        item.progress = 1.0
+        item.speed = None
+        item.path = str(result.path)
+        item.notes = result.notes
+        item.tags = result.tags
+        # `placed=False` significa que el MP3 existe pero se quedo en el temporal.
+        if not result.placed:
+            item.notes.append("el fichero se quedo en la carpeta temporal")
+        self._emit("update", item=item.public())

@@ -13,7 +13,7 @@ DEFAULT_DEST = Path.home() / "Downloads"
 
 TMP_DIRNAME = ".vinilo-tmp"
 DEFAULT_QUALITY = "320"
-DEFAULT_CONCURRENCY = 3
+DEFAULT_CONCURRENCY = 1  # secuencial: subir a 3 es cambiar este numero
 
 
 def ffmpeg_dir() -> Path:
