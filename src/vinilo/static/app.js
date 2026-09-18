@@ -182,6 +182,13 @@ function pintaCola() {
   $("cuenta-cola").textContent = items.length
     ? `${items.filter(i => i.status === "done").length}/${items.length}` : "";
 
+  // El check de la cabecera solo manda sobre lo que ya esta descargado.
+  const listos = items.filter(i => i.status === "done" && i.path);
+  const marca = $("marca-todos");
+  marca.disabled = !listos.length;
+  marca.checked = listos.length > 0 && listos.every(i => estado.marcados.has(i.id));
+  marca.indeterminate = !marca.checked && listos.some(i => estado.marcados.has(i.id));
+
   $("items").innerHTML = items.map(pintaFila).join("");
   if (estado.abierta) {
     const fila = document.querySelector(`[data-id="${estado.abierta}"]`);
@@ -323,6 +330,13 @@ function pintaMasivo() {
   $("cuenta-sel").textContent = `${n} temas seleccionados`;
 }
 
+$("marca-todos").onclick = e => {
+  const listos = [...estado.items.values()].filter(i => i.status === "done" && i.path);
+  if (e.target.checked) listos.forEach(i => estado.marcados.add(i.id));
+  else estado.marcados.clear();
+  pintaCola();
+};
+
 $("quitar-sel").onclick = () => { estado.marcados.clear(); pintaCola(); };
 
 $("aplicar").onclick = async () => {
@@ -344,6 +358,41 @@ $("aplicar").onclick = async () => {
   });
   $("aviso-masivo").textContent = `${datos.changed} de ${paths.length} actualizados`;
   setTimeout(() => { $("aviso-masivo").textContent = ""; }, 3000);
+  pintaCola();
+};
+
+$("mover-todos").onclick = async e => {
+  if (!estado.itunes) { alert("Configura antes la carpeta de Música, arriba a la izquierda."); return; }
+  const marcados = [...estado.marcados]
+    .map(id => estado.items.get(id)).filter(i => i && i.path);
+  if (!marcados.length) return;
+
+  e.target.disabled = true;
+  const r = await fetch("/api/itunes/mover-varios", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ paths: marcados.map(i => i.path) }),
+  });
+  const datos = await r.json();
+  e.target.disabled = false;
+  if (!r.ok) { alert(datos.detail); return; }
+
+  // Los que se movieron cambian de sitio; los que no, lo dicen en su fila.
+  const porRuta = new Map(datos.results.map(x => [x.path, x]));
+  marcados.forEach(item => {
+    const res = porRuta.get(item.path);
+    if (!res) return;
+    if (res.ok) {
+      item.path = res.final;
+      item.notes = [...item.notes, "movido a la carpeta de Música"];
+    } else {
+      item.notes = [...item.notes, `no se pudo mover: ${res.error}`];
+    }
+  });
+  const fallos = datos.results.length - datos.moved;
+  $("aviso-masivo").textContent =
+    `${datos.moved} movido(s) a Música` + (fallos ? `, ${fallos} sin mover` : "");
+  setTimeout(() => { $("aviso-masivo").textContent = ""; }, 4000);
+  estado.marcados.clear();
   pintaCola();
 };
 

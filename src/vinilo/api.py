@@ -74,6 +74,10 @@ class MoveRequest(BaseModel):
     path: str
 
 
+class MoveManyRequest(BaseModel):
+    paths: list[str]
+
+
 class BulkTagsRequest(BaseModel):
     """Un mismo cambio sobre varios ficheros: corregir el artista de un disco entero."""
 
@@ -117,26 +121,54 @@ async def crear_autoadd() -> dict:
     return config.save_settings({"itunes_dir": str(carpeta)})
 
 
+def _carpeta_musica() -> Path:
+    """La carpeta de auto-anadir, ya validada. Lanza si no se puede usar."""
+    carpeta = Path(config.load_settings()["itunes_dir"] or "")
+    if not carpeta.name:
+        raise HTTPException(400, "No has configurado la carpeta de Musica")
+    if not carpeta.is_dir():
+        # Lo normal es que el disco de la biblioteca no este montado.
+        raise HTTPException(400, f"La carpeta configurada no existe: {carpeta}")
+    return carpeta
+
+
+async def _mueve(origen: Path, carpeta: Path) -> Path:
+    final = naming.unique_path(carpeta / origen.name)
+    # Puede cruzar de disco (biblioteca en un volumen externo), asi que move.
+    await asyncio.to_thread(shutil.move, str(origen), str(final))
+    return final
+
+
 @app.post("/api/itunes/mover")
 async def mover_a_itunes(request: MoveRequest) -> dict:
     """Mueve el MP3 a la carpeta que Musica vigila. Ella se encarga del resto."""
     origen = Path(request.path)
     if not origen.is_file():
         raise HTTPException(404, "Ese fichero ya no esta donde estaba")
-
-    destino_raiz = Path(config.load_settings()["itunes_dir"] or "")
-    if not destino_raiz.name:
-        raise HTTPException(400, "No has configurado la carpeta de Musica")
-    if not destino_raiz.is_dir():
-        raise HTTPException(400, f"La carpeta configurada no existe: {destino_raiz}")
-
-    final = naming.unique_path(destino_raiz / origen.name)
     try:
-        # Puede cruzar de disco (proyecto en un volumen externo), asi que move.
-        await asyncio.to_thread(shutil.move, str(origen), str(final))
+        final = await _mueve(origen, _carpeta_musica())
     except OSError as error:
         raise HTTPException(400, f"No pude moverlo: {error}")
     return {"path": str(final)}
+
+
+@app.post("/api/itunes/mover-varios")
+async def mover_varios(request: MoveManyRequest) -> dict:
+    """Lo mismo para una seleccion. Un fichero que falle no detiene a los demas."""
+    carpeta = _carpeta_musica()  # se valida una vez, no una por fichero
+    resultados = []
+    for raw in request.paths:
+        origen = Path(raw)
+        if not origen.is_file():
+            resultados.append({"path": raw, "ok": False, "error": "ya no esta donde estaba"})
+            continue
+        try:
+            final = await _mueve(origen, carpeta)
+        except OSError as error:
+            resultados.append({"path": raw, "ok": False, "error": str(error)})
+            continue
+        resultados.append({"path": raw, "ok": True, "final": str(final)})
+    return {"results": resultados, "moved": sum(1 for r in resultados if r["ok"])}
 
 
 @app.post("/api/resolve")

@@ -64,6 +64,8 @@ h1 span { color: var(--acento); }
   display: flex; align-items: center; gap: .7rem;
   padding: .85rem 1rem; border-bottom: 1px solid var(--borde);
 }
+.tarjeta > header input[type=checkbox] { accent-color: var(--acento); width: 15px; height: 15px; }
+.tarjeta > header input[type=checkbox]:disabled { opacity: .25; }
 .tarjeta h2 { font-size: .95rem; margin: 0; overflow: hidden;
               text-overflow: ellipsis; white-space: nowrap; }
 .cuenta { color: var(--tenue); font-size: 13px; white-space: nowrap; }
