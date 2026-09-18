@@ -6,6 +6,7 @@ La logica de verdad esta en `pipeline` y `jobs`; aqui solo hay transporte.
 from __future__ import annotations
 
 import asyncio
+import shutil
 import subprocess
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -63,6 +64,16 @@ class TagsRequest(BaseModel):
     tags: dict
 
 
+class SettingsRequest(BaseModel):
+    dest: str | None = None
+    quality: str | None = None
+    itunes_dir: str | None = None
+
+
+class MoveRequest(BaseModel):
+    path: str
+
+
 class BulkTagsRequest(BaseModel):
     """Un mismo cambio sobre varios ficheros: corregir el artista de un disco entero."""
 
@@ -73,13 +84,59 @@ class BulkTagsRequest(BaseModel):
 @app.get("/api/state")
 async def state() -> dict:
     """Todo lo necesario para pintar la pantalla al abrirla o al reconectar."""
+    ajustes = config.load_settings()
     return {
         "items": manager.snapshot(),
-        "dest": str(config.DEFAULT_DEST),
-        "quality": config.DEFAULT_QUALITY,
+        "dest": ajustes["dest"],
+        "quality": ajustes["quality"],
+        "itunes_dir": ajustes["itunes_dir"],
+        "itunes_sugerida": config.sugerencia_autoadd(),
         "template": naming.DEFAULT_TEMPLATE,
         "concurrency": manager.concurrency,
     }
+
+
+@app.post("/api/settings")
+async def settings(request: SettingsRequest) -> dict:
+    """Los ajustes se recuerdan entre sesiones; el destino ya no se pierde."""
+    return config.save_settings(request.model_dump(exclude_none=True))
+
+
+@app.post("/api/itunes/crear")
+async def crear_autoadd() -> dict:
+    """Crea la carpeta de auto-anadir cuando Musica todavia no la ha creado.
+
+    Pasa si nunca se importo un fichero local. Musica la vigila igual en cuanto
+    existe, siempre que este activado copiar a la carpeta multimedia.
+    """
+    carpeta = Path(config.sugerencia_autoadd())
+    try:
+        carpeta.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise HTTPException(400, f"No pude crearla: {error}")
+    return config.save_settings({"itunes_dir": str(carpeta)})
+
+
+@app.post("/api/itunes/mover")
+async def mover_a_itunes(request: MoveRequest) -> dict:
+    """Mueve el MP3 a la carpeta que Musica vigila. Ella se encarga del resto."""
+    origen = Path(request.path)
+    if not origen.is_file():
+        raise HTTPException(404, "Ese fichero ya no esta donde estaba")
+
+    destino_raiz = Path(config.load_settings()["itunes_dir"] or "")
+    if not destino_raiz.name:
+        raise HTTPException(400, "No has configurado la carpeta de Musica")
+    if not destino_raiz.is_dir():
+        raise HTTPException(400, f"La carpeta configurada no existe: {destino_raiz}")
+
+    final = naming.unique_path(destino_raiz / origen.name)
+    try:
+        # Puede cruzar de disco (proyecto en un volumen externo), asi que move.
+        await asyncio.to_thread(shutil.move, str(origen), str(final))
+    except OSError as error:
+        raise HTTPException(400, f"No pude moverlo: {error}")
+    return {"path": str(final)}
 
 
 @app.post("/api/resolve")

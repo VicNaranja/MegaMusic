@@ -11,7 +11,9 @@ from pathlib import Path
 _ILLEGAL = re.compile(r"[/:\x00-\x1f]")
 _SPACES = re.compile(r"\s+")
 
-DEFAULT_TEMPLATE = "{album_artist}/{album}/{track_prefix}{title}"
+# El fichero va suelto en la carpeta elegida: sin arbol de artista y album.
+# El numero de pista sigue en los tags ID3, que es de donde lo lee Musica.
+DEFAULT_TEMPLATE = "{title}"
 # 255 bytes es el limite duro por componente en APFS. Dejamos aire para el
 # sufijo de desambiguacion y la extension: " (999).mp3" son 10 bytes.
 MAX_COMPONENT = 200

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 APP_NAME = "Vinilo"
 
@@ -40,3 +43,95 @@ def tmp_dir(dest: Path) -> Path:
     path = Path(dest) / TMP_DIRNAME
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+SETTINGS_FILE = SUPPORT_DIR / "settings.json"
+
+# Donde Musica vigila para importar solo lo que aparezca. El nombre cambia con
+# la version y el idioma, asi que se prueban todos los sitios conocidos.
+AUTOADD_CANDIDATOS = (
+    "Music/Music/Media.localized/Automatically Add to Music.localized",
+    "Music/Music/Media.localized/Automatically Add to Music",
+    "Music/iTunes/iTunes Media/Automatically Add to iTunes.localized",
+    "Music/iTunes/iTunes Media/Automatically Add to iTunes",
+)
+AUTOADD_POR_DEFECTO = "Music/Music/Media.localized/Automatically Add to Music.localized"
+
+
+def carpeta_multimedia() -> Path | None:
+    """La carpeta multimedia que Musica tiene configurada, sea cual sea.
+
+    Es la fuente de verdad y no tiene por que estar en ~/Music: se puede mover
+    a otro disco desde los ajustes de Musica, y entonces adivinar rutas falla.
+    """
+    try:
+        salida = subprocess.run(
+            ["defaults", "read", "com.apple.Music", "media-folder-url"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    url = salida.stdout.strip()
+    if salida.returncode != 0 or not url.startswith("file://"):
+        return None
+    camino = Path(unquote(urlparse(url).path))
+    return camino if camino.is_dir() else None
+
+
+def detecta_autoadd() -> str:
+    """Busca la carpeta de auto-anadir. Devuelve "" si no aparece por ningun lado."""
+    multimedia = carpeta_multimedia()
+    if multimedia:
+        for hijo in multimedia.iterdir():
+            nombre = hijo.name.lower()
+            if hijo.is_dir() and ("automatically add" in nombre or "automáticamente" in nombre):
+                return str(hijo)
+
+    for relativa in AUTOADD_CANDIDATOS:
+        camino = Path.home() / relativa
+        if camino.is_dir():
+            return str(camino)
+    # Puede estar traducida: en un sistema en espanol se llama de otra forma.
+    for media in (Path.home() / "Music").glob("*/Media.localized"):
+        for hijo in media.iterdir():
+            nombre = hijo.name.lower()
+            if hijo.is_dir() and ("automatically add" in nombre or "automáticamente" in nombre):
+                return str(hijo)
+    return ""
+
+
+def sugerencia_autoadd() -> str:
+    """Donde crearla si no existe: dentro de la carpeta multimedia real."""
+    multimedia = carpeta_multimedia()
+    raiz = multimedia if multimedia else Path.home() / "Music" / "Music" / "Media.localized"
+    return str(raiz / "Automatically Add to Music.localized")
+
+
+def load_settings() -> dict:
+    """Ajustes guardados, con los valores por defecto rellenados."""
+    datos = {}
+    try:
+        datos = json.loads(SETTINGS_FILE.read_text())
+    except (OSError, ValueError):
+        pass  # primera ejecucion o fichero corrupto: se parte de cero
+    datos.setdefault("dest", str(DEFAULT_DEST))
+    datos.setdefault("quality", DEFAULT_QUALITY)
+    # Un ajuste que apunta a una carpeta que ya no existe (disco desconectado,
+    # biblioteca movida) no vale: mejor volver a detectarla.
+    if not datos.get("itunes_dir") or not Path(datos["itunes_dir"]).is_dir():
+        datos["itunes_dir"] = detecta_autoadd()
+    return datos
+
+
+def save_settings(cambios: dict) -> dict:
+    """Guarda solo las claves conocidas y devuelve los ajustes completos."""
+    datos = load_settings()
+    for clave in ("dest", "quality", "itunes_dir"):
+        if clave in cambios:
+            datos[clave] = str(cambios[clave])
+    try:
+        SUPPORT_DIR.mkdir(parents=True, exist_ok=True)
+        SETTINGS_FILE.write_text(json.dumps(datos, indent=2, ensure_ascii=False))
+    except OSError:
+        pass  # no poder recordar el ajuste no debe romper la descarga
+    return datos

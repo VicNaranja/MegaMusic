@@ -4,6 +4,8 @@ const $ = id => document.getElementById(id);
 
 const estado = {
   destino: "",
+  itunes: "",          // carpeta que Musica vigila
+  itunesSugerida: "",  // donde crearla si aun no existe
   hallazgos: [],      // lo que ha devuelto el ultimo resolve
   puestos: new Set(), // hallazgos ya enviados a la cola, para no repetirlos
   items: new Map(),   // id -> item de la cola
@@ -39,18 +41,53 @@ const miniatura = item =>
 async function cargar() {
   const s = await (await fetch("/api/state")).json();
   estado.destino = s.dest;
-  pintaDestino();
+  estado.itunes = s.itunes_dir || "";
+  estado.itunesSugerida = s.itunes_sugerida || "";
+  pintaCarpetas();
   s.items.forEach(guarda);
   pintaCola();
 }
 
-function pintaDestino() {
-  $("destino").textContent = "📁 " + estado.destino.replace(/^\/Users\/[^/]+/, "~");
+const corto = ruta => ruta.replace(/^\/Users\/[^/]+/, "~");
+
+function pintaCarpetas() {
+  $("destino").textContent = "📁 " + corto(estado.destino);
+  const b = $("carpeta-itunes");
+  b.textContent = estado.itunes ? "🎵 " + corto(estado.itunes) : "🎵 Configurar carpeta de Música";
+  b.classList.toggle("sin-configurar", !estado.itunes);
 }
+
+// Los ajustes se recuerdan entre sesiones: el destino ya no se pierde al cerrar.
+const guardaAjustes = cambios =>
+  fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" },
+                           body: JSON.stringify(cambios) });
 
 $("destino").onclick = async () => {
   const r = await (await fetch("/api/choose-folder", { method: "POST" })).json();
-  if (r.path) { estado.destino = r.path; pintaDestino(); }
+  if (!r.path) return;
+  estado.destino = r.path;
+  pintaCarpetas();
+  await guardaAjustes({ dest: r.path });
+};
+
+$("carpeta-itunes").onclick = async () => {
+  // Si Musica nunca importo nada, la carpeta no existe todavia: ofrecemos crearla.
+  if (!estado.itunes && estado.itunesSugerida &&
+      confirm(`Música todavía no ha creado su carpeta de importación automática.\n\n` +
+              `¿La creo en ${corto(estado.itunesSugerida)}?\n\n` +
+              `(Cancela si prefieres elegir otra carpeta a mano.)`)) {
+    const r = await fetch("/api/itunes/crear", { method: "POST" });
+    const d = await r.json();
+    if (!r.ok) { alert(d.detail); return; }
+    estado.itunes = d.itunes_dir;
+    pintaCarpetas();
+    return;
+  }
+  const r = await (await fetch("/api/choose-folder", { method: "POST" })).json();
+  if (!r.path) return;
+  estado.itunes = r.path;
+  pintaCarpetas();
+  await guardaAjustes({ itunes_dir: r.path });
 };
 
 // -- izquierda: buscar y elegir -------------------------------------------
@@ -154,7 +191,7 @@ function pintaCola() {
 }
 
 const ESTADOS = {
-  pending: "en espera", active: "", done: "listo", error: "error", cancelled: "cancelado",
+  pending: "en espera", active: "", done: "✓", error: "error", cancelled: "cancelado",
 };
 
 function pintaFila(item) {
@@ -229,8 +266,9 @@ async function abreTags(id, fila) {
     </div>
     <div class="pie-tags">
       <span class="ruta" title="${escapa(item.path)}">${escapa(item.path)}</span>
-      <span class="guardado" data-ok hidden>guardado</span>
-      <button class="principal" data-guardar>Guardar</button>
+      <span class="guardado" data-ok hidden></span>
+      <button class="secundario" data-itunes>Mover a Música</button>
+      <button class="principal" data-guardar>Actualizar tags</button>
     </div>`;
   fila.append(caja);
 
@@ -244,14 +282,37 @@ async function abreTags(id, fila) {
     const datos = await r.json();
     if (!r.ok) { alert(datos.detail); return; }
     item.tags = { ...item.tags, ...nuevos };
-    const ok = caja.querySelector("[data-ok]");
-    ok.textContent = datos.problems.length ? `guardado, ${datos.problems.length} campo(s) rechazado(s)` : "guardado";
-    ok.hidden = false;
-    setTimeout(() => { ok.hidden = true; }, 2500);
+    avisa(caja, datos.problems.length
+      ? `guardado, ${datos.problems.length} campo(s) rechazado(s)` : "tags actualizados");
     // Refresca titulo y subtitulo sin cerrar el editor.
     const cab = fila.querySelector(".titulo");
     if (cab && nuevos.title) cab.textContent = nuevos.title;
   };
+
+  caja.querySelector("[data-itunes]").onclick = async e => {
+    if (!estado.itunes) { alert("Configura antes la carpeta de Música, arriba a la izquierda."); return; }
+    e.target.disabled = true;
+    const r = await fetch("/api/itunes/mover", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: item.path }),
+    });
+    const datos = await r.json();
+    if (!r.ok) { alert(datos.detail); e.target.disabled = false; return; }
+    // El fichero ya no esta donde estaba: la fila tiene que reflejarlo.
+    item.path = datos.path;
+    item.notes = [...item.notes, "movido a la carpeta de Música"];
+    e.target.textContent = "En Música ✓";
+    caja.querySelector(".ruta").textContent = datos.path;
+    avisa(caja, "");
+  };
+}
+
+function avisa(caja, texto) {
+  const ok = caja.querySelector("[data-ok]");
+  if (!texto) { ok.hidden = true; return; }
+  ok.textContent = texto;
+  ok.hidden = false;
+  setTimeout(() => { ok.hidden = true; }, 2500);
 }
 
 // -- edicion de varios a la vez -------------------------------------------
