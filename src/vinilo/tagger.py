@@ -48,19 +48,38 @@ def square_jpeg(raw: bytes, size: int = ART_SIZE) -> bytes | None:
     return buffer.getvalue()
 
 
+def _int(value: object) -> int | None:
+    """int() tolerante: los campos numericos llegan a veces como texto libre."""
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
 def _pair(number: object, total: object) -> str | None:
     """`3/12` cuando se conoce el total, `3` si no."""
-    if not number:
+    count = _int(number)
+    if not count:
         return None
-    return f"{int(number)}/{int(total)}" if total else str(int(number))
+    of = _int(total)
+    return f"{count}/{of}" if of else str(count)
 
 
-def write_tags(path: Path, tags: dict, artwork: bytes | None = None) -> int:
-    """Sobrescribe los frames indicados; deja intactos los que no se pasan."""
+def write_tags(path: Path, tags: dict, artwork: bytes | None = None) -> tuple[int, list[str]]:
+    """Escribe los frames indicados y devuelve (cuantos, cuales fallaron).
+
+    No lanza nunca por culpa de un valor raro: un tag imposible de escribir
+    vale mucho menos que el MP3, asi que se salta el frame y se sigue. Los
+    nombres devueltos son los que la interfaz tendra que dejar corregir.
+    """
+    problems: list[str] = []
     try:
         id3 = ID3(path)
     except ID3NoHeaderError:
         id3 = ID3()
+    except Exception:  # cabecera corrupta: se reescribe desde cero
+        id3 = ID3()
+        problems.append("ID3 ilegible")
 
     frames = [
         (TIT2, tags.get("title")),
@@ -82,17 +101,32 @@ def write_tags(path: Path, tags: dict, artwork: bytes | None = None) -> int:
     for frame_class, value in frames:
         if value in (None, "", []):
             continue
-        id3.setall(frame_class.__name__, [frame_class(encoding=_UTF8, text=[str(value)])])
+        name = frame_class.__name__
+        try:
+            id3.setall(name, [frame_class(encoding=_UTF8, text=[str(value)])])
+        except Exception:
+            # TDRC rechaza fechas con formato imposible, TBPM texto no numerico.
+            problems.append(name)
 
-    if tags.get("compilation"):
-        id3.setall("TCMP", [TCMP(encoding=_UTF8, text=["1"])])
-    if tags.get("comment"):
-        id3.setall("COMM", [COMM(encoding=_UTF8, lang="spa", desc="", text=[str(tags["comment"])])])
+    try:
+        if tags.get("compilation"):
+            id3.setall("TCMP", [TCMP(encoding=_UTF8, text=["1"])])
+        if tags.get("comment"):
+            id3.setall("COMM", [COMM(encoding=_UTF8, lang="spa", desc="", text=[str(tags["comment"])])])
+    except Exception:
+        problems.append("COMM")
     if artwork:
-        id3.setall("APIC", [APIC(encoding=_UTF8, mime="image/jpeg", type=3, desc="Cover", data=artwork)])
+        try:
+            id3.setall("APIC", [APIC(encoding=_UTF8, mime="image/jpeg", type=3, desc="Cover", data=artwork)])
+        except Exception:
+            problems.append("APIC")
 
-    id3.save(path, v2_version=4)
-    return len(id3)
+    try:
+        id3.save(path, v2_version=4)
+    except Exception as error:
+        # El MP3 se queda sin tags, pero se queda: la interfaz los pondra luego.
+        return 0, problems + [f"no se pudo guardar: {error}"]
+    return len(id3), problems
 
 
 def read_tags(path: Path) -> dict:
