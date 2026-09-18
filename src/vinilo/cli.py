@@ -82,8 +82,12 @@ def process(track: dict, dest: Path, quality: str, template: str) -> Path:
     temp_path = Path(info["filepath"])
 
     # 4 - etiquetar
-    info.setdefault("playlist_index", track.get("position"))
-    info.setdefault("playlist_count", track.get("playlist_count"))
+    # yt-dlp trae estas claves puestas a None cuando `noplaylist` corta la lista,
+    # asi que setdefault no las rellenaria: hay que mirar el valor, no la clave.
+    if not info.get("playlist_index"):
+        info["playlist_index"] = track.get("position")
+    if not info.get("playlist_count"):
+        info["playlist_count"] = track.get("playlist_count")
     tags = metadata.autofill(info)
     artwork = tagger.fetch_artwork(tags.get("thumbnail"))
     written = tagger.write_tags(temp_path, tags, artwork)
