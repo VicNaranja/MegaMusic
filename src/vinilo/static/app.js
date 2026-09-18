@@ -55,7 +55,7 @@ const corto = ruta => ruta.replace(/^\/Users\/[^/]+/, "~");
 function pintaCarpetas() {
   $("destino").textContent = "📁 " + corto(estado.destino);
   const b = $("carpeta-itunes");
-  b.textContent = estado.itunes ? "🎵 " + corto(estado.itunes) : "🎵 Configurar carpeta de Música";
+  b.textContent = estado.itunes ? "🎵 " + corto(estado.itunes) : "🎵 Elegir carpeta de Música";
   b.classList.toggle("sin-configurar", !estado.itunes);
 }
 
@@ -73,17 +73,26 @@ $("destino").onclick = async () => {
 };
 
 $("carpeta-itunes").onclick = async () => {
-  // Si Musica nunca importo nada, la carpeta no existe todavia: ofrecemos crearla.
-  if (!estado.itunes && estado.itunesSugerida &&
-      confirm(`Música todavía no ha creado su carpeta de importación automática.\n\n` +
-              `¿La creo en ${corto(estado.itunesSugerida)}?\n\n` +
-              `(Cancela si prefieres elegir otra carpeta a mano.)`)) {
-    const r = await fetch("/api/itunes/crear", { method: "POST" });
-    const d = await r.json();
-    if (!r.ok) { alert(d.detail); return; }
-    estado.itunes = d.itunes_dir;
-    pintaCarpetas();
-    return;
+  if (!estado.itunes) {
+    // La sugerencia se pide aqui y no al cargar: calcularla mira el disco de la
+    // biblioteca, y hacerlo al arrancar disparaba el permiso de macOS cada vez.
+    const s = await (await fetch("/api/itunes/sugerencia")).json();
+    if (s.detectada) {                       // ya existia, solo habia que mirar
+      await guardaAjustes({ itunes_dir: s.detectada });
+      estado.itunes = s.detectada;
+      pintaCarpetas();
+      return;
+    }
+    if (s.path && confirm(`Música todavía no ha creado su carpeta de importación automática.\n\n` +
+                          `¿La creo en ${corto(s.path)}?\n\n` +
+                          `(Cancela si prefieres elegir otra carpeta a mano.)`)) {
+      const r = await fetch("/api/itunes/crear", { method: "POST" });
+      const d = await r.json();
+      if (!r.ok) { alert(d.detail); return; }
+      estado.itunes = d.itunes_dir;
+      pintaCarpetas();
+      return;
+    }
   }
   const r = await (await fetch("/api/choose-folder", { method: "POST" })).json();
   if (!r.path) return;

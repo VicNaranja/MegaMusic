@@ -105,7 +105,9 @@ async def state() -> dict:
         "dest": ajustes["dest"],
         "quality": ajustes["quality"],
         "itunes_dir": ajustes["itunes_dir"],
-        "itunes_sugerida": config.sugerencia_autoadd(),
+        # Vacia a proposito: calcularla mira el disco de la biblioteca y eso
+        # dispara el permiso de macOS. Se pide solo al pulsar el boton.
+        "itunes_sugerida": "",
         "template": naming.DEFAULT_TEMPLATE,
         "concurrency": manager.concurrency,
     }
@@ -115,6 +117,12 @@ async def state() -> dict:
 async def settings(request: SettingsRequest) -> dict:
     """Los ajustes se recuerdan entre sesiones; el destino ya no se pierde."""
     return config.save_settings(request.model_dump(exclude_none=True))
+
+
+@app.get("/api/itunes/sugerencia")
+async def sugerencia() -> dict:
+    """Donde crear la carpeta. Mira el disco, asi que solo cuando se pregunta."""
+    return {"path": config.sugerencia_autoadd(), "detectada": config.detecta_autoadd()}
 
 
 @app.post("/api/itunes/crear")

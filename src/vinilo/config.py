@@ -113,7 +113,12 @@ def sugerencia_autoadd() -> str:
 
 
 def load_settings() -> dict:
-    """Ajustes guardados, con los valores por defecto rellenados."""
+    """Ajustes guardados, con los valores por defecto rellenados.
+
+    No toca discos externos: lo unico que hace es leer el JSON. La deteccion de
+    la carpeta de Musica solo corre la primerisima vez, cuando aun no hay nada
+    guardado, y su resultado (aunque sea "") se persiste para no repetirla.
+    """
     datos = {}
     for fichero in (SETTINGS_FILE, SETTINGS_ANTERIOR):
         try:
@@ -123,10 +128,20 @@ def load_settings() -> dict:
             continue  # primera ejecucion o fichero corrupto: se parte de cero
     datos.setdefault("dest", str(DEFAULT_DEST))
     datos.setdefault("quality", DEFAULT_QUALITY)
-    # Un ajuste que apunta a una carpeta que ya no existe (disco desconectado,
-    # biblioteca movida) no vale: mejor volver a detectarla.
-    if not datos.get("itunes_dir") or not Path(datos["itunes_dir"]).is_dir():
+    # Ojo: aqui NO se comprueba si la carpeta de Musica sigue existiendo. Esto
+    # se llama al abrir la app, y mirar un disco externo hace que macOS pida
+    # permiso en cada arranque. La carpeta se valida al moverla, que es cuando
+    # de verdad importa y cuando el permiso tiene sentido para el usuario.
+    if "itunes_dir" not in datos:
         datos["itunes_dir"] = detecta_autoadd()
+    return datos
+
+
+def asegura_detectada() -> dict:
+    """Detecta la carpeta de Musica una sola vez y deja el resultado guardado."""
+    datos = load_settings()
+    if "itunes_dir" not in datos:
+        datos = save_settings({"itunes_dir": detecta_autoadd()})
     return datos
 
 
