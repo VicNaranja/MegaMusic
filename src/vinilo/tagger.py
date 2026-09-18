@@ -164,3 +164,12 @@ def read_tags(path: Path) -> dict:
         "has_artwork": bool(pictures),
         "artwork_bytes": len(pictures[0].data) if pictures else 0,
     }
+
+
+def read_artwork(path: Path) -> bytes | None:
+    """Los bytes de la caratula embebida, si la hay."""
+    try:
+        pictures = ID3(path).getall("APIC")
+    except Exception:
+        return None
+    return pictures[0].data if pictures else None

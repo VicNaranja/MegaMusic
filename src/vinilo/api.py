@@ -11,12 +11,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import config, naming, tagger
 from .jobs import Manager
+from .resolver import resolve as resolve_url
 
 STATIC = Path(__file__).parent / "static"
 
@@ -35,8 +36,23 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title=config.APP_NAME, lifespan=lifespan)
 
 
-class AddRequest(BaseModel):
+class ResolveRequest(BaseModel):
     url: str
+
+
+class Track(BaseModel):
+    url: str
+    title: str
+    video_id: str = ""
+    position: int = 1
+    playlist_count: int = 1
+    duration: float | None = None
+
+
+class AddRequest(BaseModel):
+    """Solo los tracks que el usuario ha marcado, no la lista entera."""
+
+    tracks: list[Track]
     dest: str | None = None
     quality: str = config.DEFAULT_QUALITY
     template: str = naming.DEFAULT_TEMPLATE
@@ -44,6 +60,13 @@ class AddRequest(BaseModel):
 
 class TagsRequest(BaseModel):
     path: str
+    tags: dict
+
+
+class BulkTagsRequest(BaseModel):
+    """Un mismo cambio sobre varios ficheros: corregir el artista de un disco entero."""
+
+    paths: list[str]
     tags: dict
 
 
@@ -59,17 +82,32 @@ async def state() -> dict:
     }
 
 
+@app.post("/api/resolve")
+async def resolve(request: ResolveRequest) -> dict:
+    """Expande la URL sin descargar nada, para que se pueda elegir antes."""
+    try:
+        kind, source, tracks = await asyncio.to_thread(resolve_url, request.url)
+    except Exception as error:
+        raise HTTPException(400, f"No pude leer esa URL: {error}")
+    # Un track sin duracion es un video caido: se marca para no poder elegirlo.
+    for track in tracks:
+        track["available"] = bool(track.get("url")) and track.get("duration") is not None
+    return {"type": kind, "source": source, "tracks": tracks}
+
+
 @app.post("/api/add")
 async def add(request: AddRequest) -> dict:
+    if not request.tracks:
+        raise HTTPException(400, "No has elegido ningun tema")
     dest = Path(request.dest or config.DEFAULT_DEST).expanduser()
     try:
         dest.mkdir(parents=True, exist_ok=True)
     except OSError as error:
         raise HTTPException(400, f"No puedo escribir en {dest}: {error}")
-    try:
-        return await manager.add(request.url, dest, request.quality, request.template)
-    except Exception as error:
-        raise HTTPException(400, f"No pude resolver esa URL: {error}")
+    items = await manager.add(
+        [t.model_dump() for t in request.tracks], dest, request.quality, request.template,
+    )
+    return {"items": items}
 
 
 @app.post("/api/cancel/{item_id}")
@@ -96,6 +134,33 @@ async def write_tags(request: TagsRequest) -> dict:
         raise HTTPException(404, "No existe ese fichero")
     frames, problems = await asyncio.to_thread(tagger.write_tags, file, request.tags)
     return {"frames": frames, "problems": problems, "tags": tagger.read_tags(file)}
+
+
+@app.post("/api/tags/bulk")
+async def write_tags_bulk(request: BulkTagsRequest) -> dict:
+    """Aplica los mismos campos a varios ficheros; informa fichero a fichero."""
+    results = []
+    for raw in request.paths:
+        file = Path(raw)
+        if not file.is_file():
+            results.append({"path": raw, "ok": False, "problems": ["no existe"]})
+            continue
+        frames, problems = await asyncio.to_thread(tagger.write_tags, file, request.tags)
+        results.append({"path": raw, "ok": not problems, "frames": frames, "problems": problems})
+    return {"results": results, "changed": sum(1 for r in results if r["ok"])}
+
+
+@app.get("/api/artwork")
+async def artwork(path: str) -> Response:
+    """La caratula ya embebida en el MP3, para pintarla sin volver a la red."""
+    file = Path(path)
+    if not file.is_file():
+        raise HTTPException(404, "No existe ese fichero")
+    data = await asyncio.to_thread(tagger.read_artwork, file)
+    if not data:
+        raise HTTPException(404, "Ese fichero no tiene caratula")
+    return Response(content=data, media_type="image/jpeg",
+                    headers={"Cache-Control": "no-cache"})
 
 
 @app.post("/api/choose-folder")

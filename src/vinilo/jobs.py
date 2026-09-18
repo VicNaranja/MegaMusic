@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import Any
 
 from . import config, naming, pipeline
-from .resolver import resolve
 
 PENDING, ACTIVE, DONE, ERROR, CANCELLED = "pending", "active", "done", "error", "cancelled"
 
@@ -41,6 +40,7 @@ class Item:
     title: str
     position: int
     total: int
+    video_id: str
     dest: Path
     quality: str
     template: str
@@ -59,6 +59,7 @@ class Item:
         """Lo que viaja al navegador: sin rutas internas ni objetos Path."""
         return {
             "id": self.id, "url": self.url, "title": self.title,
+            "video_id": self.video_id,
             "position": self.position, "total": self.total,
             "status": self.status, "stage": self.stage,
             "progress": round(self.progress, 4), "speed": self.speed,
@@ -128,23 +129,21 @@ class Manager:
 
     async def add(
         self,
-        url: str,
+        tracks: list[dict],
         dest: Path,
         quality: str = config.DEFAULT_QUALITY,
         template: str = naming.DEFAULT_TEMPLATE,
-    ) -> dict:
-        """Resuelve la URL y encola sus tracks. Devuelve el resumen de la fuente."""
-        # resolve va a la red: fuera del event loop tambien.
-        kind, source, tracks = await asyncio.to_thread(resolve, url)
-
+    ) -> list[dict]:
+        """Encola los tracks que el usuario ha elegido. Resolver es cosa aparte."""
         added: list[Item] = []
         for track in tracks:
             item = Item(
                 id=uuid.uuid4().hex[:12],
                 url=track["url"],
                 title=track["title"],
-                position=track["position"],
-                total=track["playlist_count"],
+                position=track.get("position") or 1,
+                total=track.get("playlist_count") or len(tracks),
+                video_id=track.get("video_id") or "",
                 dest=Path(dest),
                 quality=quality,
                 template=template,
@@ -154,8 +153,9 @@ class Manager:
             added.append(item)
             await self._pending.put(item.id)
 
-        self._emit("added", items=[i.public() for i in added], source=source, type=kind)
-        return {"type": kind, "source": source, "items": [i.public() for i in added]}
+        payload = [i.public() for i in added]
+        self._emit("added", items=payload)
+        return payload
 
     def cancel(self, item_id: str) -> bool:
         """Solo cancela lo que aun no ha empezado: yt-dlp no se interrumpe limpio."""
