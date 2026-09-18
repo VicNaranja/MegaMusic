@@ -55,6 +55,10 @@ WATCH_URL = "https://www.youtube.com/watch?v={}"
 # por el prefijo del identificador.
 PREFIJOS_MIX = ("RD", "TLPQ")
 
+# Un mix no tiene final: YouTube sigue generando temas mientras le pidas paginas.
+# Se corta en un numero razonable, que ademas hace la busqueda casi instantanea.
+TOPE_MIX = 50
+
 
 def partes(url: str) -> tuple[str, str]:
     """Devuelve (id_video, id_lista) de una URL de YouTube."""
@@ -81,12 +85,15 @@ def resolve(
     expandir el mix igualmente.
     """
     aviso = ""
-    video_id, lista_id = partes(url)
-    if video_id and lista_id and es_mix(lista_id) and not todo:
-        url = WATCH_URL.format(video_id)
+    opciones = dict(RESOLVE_OPTS)
+
+    _, lista_id = partes(url)
+    if lista_id and es_mix(lista_id) and not todo:
+        # Cortar aqui evita paginar veinte veces para traer cientos que nadie
+        # va a querer, y deja la busqueda en un par de segundos.
+        opciones["playlistend"] = TOPE_MIX
         aviso = "mix"
 
-    opciones = dict(RESOLVE_OPTS)
     if on_page:
         opciones["logger"] = _Contador(on_page)
     with YoutubeDL(opciones) as ydl:

@@ -141,8 +141,9 @@ $("buscador").onsubmit = e => {
 
 function pintaHallazgos() {
   const cabecera = estado.avisoMix
-    ? `<div class="aviso-lista">Esa URL traía un mix automático de YouTube, así que he cogido
-       solo el vídeo. <a href="#" id="ver-mix">Ver el mix entero</a> (suele tener cientos).</div>`
+    ? `<div class="aviso-lista">Es un mix automático de YouTube, que no tiene final:
+       te muestro los primeros ${estado.hallazgos.length}.
+       <a href="#" id="ver-mix">Ver el mix entero</a> (tarda y suele traer cientos).</div>`
     : "";
   $("lista-hallazgos").innerHTML = cabecera + estado.hallazgos.map((t, i) => {
     const puesto = estado.puestos.has(i);
