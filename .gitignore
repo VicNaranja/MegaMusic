@@ -15,3 +15,8 @@ vendor/
 # artefactos de empaquetado
 build/dist/
 *.spec.bak
+
+# el .app y sus intermedios se reconstruyen con `make app`
+dist/
+empaquetado/MegaMusic.iconset/
+empaquetado/icono.png

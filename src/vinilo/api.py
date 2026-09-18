@@ -6,8 +6,13 @@ La logica de verdad esta en `pipeline` y `jobs`; aqui solo hay transporte.
 from __future__ import annotations
 
 import asyncio
+import os
 import shutil
+import socket
 import subprocess
+import threading
+import time
+import webbrowser
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -322,12 +327,85 @@ async def index() -> FileResponse:
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
-def run() -> None:
-    """Arranca el servidor. Punto de entrada del comando `vinilo-server`."""
+PUERTO_PREFERIDO = 8765
+
+# Lo rellena run(). Sin esto no hay forma de apagar la app desde la interfaz, y
+# dentro de un .app cerrar la pestana dejaria el servidor corriendo a solas.
+servidor: "object | None" = None
+
+
+@app.post("/api/salir")
+async def salir() -> dict:
+    """Apaga la app. Lo llama el boton de salir de la pagina."""
+    if servidor is None:
+        # Arrancado desde el terminal: ahi se cierra con Ctrl+C.
+        raise HTTPException(409, "Este servidor se cierra desde el terminal")
+
+    servidor.should_exit = True
+
+    def remate() -> None:
+        """Red de seguridad por si el cierre ordenado no llega a completarse.
+
+        uvicorn espera a que se cierren las conexiones, y el WebSocket de la
+        pagina no se cierra nunca por si solo. Con el margen de gracia agotado,
+        salir a lo bruto es lo correcto: no hay nada que guardar, y dejar la app
+        colgada en el Dock es peor.
+        """
+        time.sleep(4)
+        os._exit(0)
+
+    threading.Thread(target=remate, daemon=True).start()
+    return {"ok": True}
+
+
+def puerto_libre(preferido: int = PUERTO_PREFERIDO) -> int:
+    """El de siempre si esta libre; si no, uno que de el sistema.
+
+    Dentro del .app no hay terminal donde leer un "address already in use", asi
+    que fallar por el puerto no es una opcion.
+    """
+    for candidato in (preferido, 0):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as prueba:
+            prueba.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                prueba.bind(("127.0.0.1", candidato))
+            except OSError:
+                continue
+            return prueba.getsockname()[1]
+    raise RuntimeError("No hay ningun puerto libre en localhost")
+
+
+def run(abrir: bool = True) -> None:
+    """Arranca el servidor y, si toca, abre el navegador."""
+    global servidor
     import uvicorn
 
-    uvicorn.run(app, host="127.0.0.1", port=8765, log_level="warning")
+    puerto = puerto_libre()
+    url = f"http://127.0.0.1:{puerto}"
+
+    if abrir:
+        # En un hilo aparte: el navegador tiene que esperar a que uvicorn
+        # escuche, y uvicorn.run() bloquea hasta que se cierra.
+        def cuando_arranque() -> None:
+            for _ in range(100):
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                    if s.connect_ex(("127.0.0.1", puerto)) == 0:
+                        webbrowser.open(url)
+                        return
+                time.sleep(0.1)
+
+        threading.Thread(target=cuando_arranque, daemon=True).start()
+
+    print(f"{config.APP_NAME} en {url}")
+    # Server explicito en vez de uvicorn.run(): hace falta la referencia para
+    # poder pedirle que salga desde /api/salir.
+    servidor = uvicorn.Server(uvicorn.Config(
+        app, host="127.0.0.1", port=puerto, log_level="warning",
+        # Sin esto, un WebSocket abierto retiene el cierre indefinidamente.
+        timeout_graceful_shutdown=2,
+    ))
+    servidor.run()
 
 
 if __name__ == "__main__":
-    run()
+    run(abrir=False)  # desde el terminal se abre a mano

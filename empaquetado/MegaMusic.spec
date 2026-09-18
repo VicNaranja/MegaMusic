@@ -1,0 +1,80 @@
+# -*- mode: python ; coding: utf-8 -*-
+"""Receta del .app. Se construye con: make app (o pyinstaller empaquetado/MegaMusic.spec)"""
+
+from pathlib import Path
+
+RAIZ = Path(SPECPATH).parent
+
+analisis = Analysis(
+    [str(RAIZ / "empaquetado" / "lanzador.py")],
+    pathex=[str(RAIZ / "src")],
+    binaries=[
+        # config.ffmpeg_dir() lo busca en la raiz de _MEIPASS al estar congelado.
+        (str(RAIZ / "vendor" / "ffmpeg"), "."),
+    ],
+    datas=[
+        # La interfaz entera: HTML, CSS, JS y la tipografia.
+        (str(RAIZ / "src" / "vinilo" / "static"), "vinilo/static"),
+    ],
+    hiddenimports=[
+        # uvicorn carga esto por nombre en tiempo de ejecucion, asi que el
+        # analisis estatico de PyInstaller no lo ve venir.
+        "uvicorn.logging",
+        "uvicorn.loops.auto",
+        "uvicorn.loops.asyncio",
+        "uvicorn.protocols.http.auto",
+        "uvicorn.protocols.http.h11_impl",
+        "uvicorn.protocols.http.httptools_impl",
+        "uvicorn.protocols.websockets.auto",
+        "uvicorn.protocols.websockets.websockets_impl",
+        "uvicorn.lifespan.on",
+        "uvicorn.lifespan.off",
+    ],
+    hookspath=[],
+    runtime_hooks=[],
+    # Pesan y no se usan: yt-dlp y Pillow las arrastran por si acaso.
+    excludes=["tkinter", "matplotlib", "numpy", "pytest", "setuptools"],
+    noarchive=False,
+)
+
+pyz = PYZ(analisis.pure)
+
+ejecutable = EXE(
+    pyz,
+    analisis.scripts,
+    [],
+    exclude_binaries=True,
+    name="MegaMusic",
+    debug=False,
+    strip=False,
+    upx=False,          # UPX rompe la firma en arm64
+    console=False,      # sin ventana de terminal
+    target_arch="arm64",
+    codesign_identity=None,   # se firma ad-hoc despues, en el Makefile
+    entitlements_file=None,
+)
+
+coleccion = COLLECT(
+    ejecutable,
+    analisis.binaries,
+    analisis.datas,
+    strip=False,
+    upx=False,
+    name="MegaMusic",
+)
+
+app = BUNDLE(
+    coleccion,
+    name="MegaMusic.app",
+    icon=str(RAIZ / "empaquetado" / "MegaMusic.icns"),
+    bundle_identifier="com.vic.megamusic",
+    version="0.1.0",
+    info_plist={
+        "CFBundleName": "MegaMusic",
+        "CFBundleDisplayName": "MegaMusic",
+        "CFBundleShortVersionString": "0.1.0",
+        "NSHighResolutionCapable": True,
+        # Es una app normal: sale en el Dock para que se vea que esta abierta.
+        "LSMinimumSystemVersion": "12.0",
+    },
+)

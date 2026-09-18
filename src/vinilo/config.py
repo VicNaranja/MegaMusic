@@ -28,13 +28,16 @@ def ffmpeg_dir() -> Path:
 
 
 def require_ffmpeg() -> Path:
-    """Falla temprano y con un mensaje util si faltan los binarios."""
+    """Falla temprano y con un mensaje util si falta el binario.
+
+    ffprobe no se exige: yt-dlp se apana sin el para lo que hacemos aqui, y son
+    49 MB que no merece la pena arrastrar dentro del .app.
+    """
     directory = ffmpeg_dir()
-    missing = [name for name in ("ffmpeg", "ffprobe") if not (directory / name).is_file()]
-    if missing:
+    if not (directory / "ffmpeg").is_file():
         raise RuntimeError(
-            f"Falta {' y '.join(missing)} en {directory}.\n"
-            "Descarga los builds arm64 de osxexperts.net y colocalos ahi."
+            f"Falta ffmpeg en {directory}.\n"
+            "Descarga el build arm64 de osxexperts.net y colocalo ahi."
         )
     return directory
 

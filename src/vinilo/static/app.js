@@ -92,6 +92,17 @@ $("carpeta-itunes").onclick = async () => {
   await guardaAjustes({ itunes_dir: r.path });
 };
 
+$("salir").onclick = async () => {
+  const bajando = [...estado.items.values()]
+    .some(i => i.status === "active" || i.status === "pending");
+  if (bajando && !confirm("Hay descargas en marcha. ¿Cerrar igualmente?")) return;
+  const r = await fetch("/api/salir", { method: "POST" });
+  if (!r.ok) { alert((await r.json()).detail); return; }
+  document.body.innerHTML =
+    `<p style="font:15px system-ui;color:#8d8b93;text-align:center;padding:5rem">
+       MegaMusic se ha cerrado. Ya puedes cerrar esta pestaña.</p>`;
+};
+
 // -- izquierda: buscar y elegir -------------------------------------------
 
 async function busca(url, todo = false) {
