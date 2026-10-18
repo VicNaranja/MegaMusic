@@ -15,7 +15,7 @@
     </div>
 
     <form id="buscador">
-      <input id="url" placeholder="Pega la URL de un vídeo o una lista de YouTube"
+      <input id="url" placeholder="Busca listas («verano 2026») o pega una URL de YouTube"
              autocomplete="off" spellcheck="false">
     </form>
     <div id="buscando" hidden>
@@ -26,6 +26,16 @@
     <div class="carpetas">
       <button id="destino" title="Dónde se guardan las descargas"></button>
       <button id="carpeta-itunes" title="Carpeta que Música vigila para importar"></button>
+    </div>
+
+    <!-- Resultados de buscar listas por nombre -->
+    <div class="tarjeta" id="listas" hidden>
+      <header>
+        <h2 id="listas-titulo"></h2>
+        <span class="cuenta" id="listas-cuenta"></span>
+        <button class="secundario" id="listas-cerrar" style="margin-left:auto">✕</button>
+      </header>
+      <div id="listas-contenido"></div>
     </div>
 
     <div class="tarjeta" id="hallazgos" hidden>

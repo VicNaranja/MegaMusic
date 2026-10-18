@@ -23,7 +23,7 @@ from pydantic import BaseModel
 
 from concurrent.futures import ThreadPoolExecutor
 
-from . import buscador, config, naming, spotify, tagger
+from . import buscador, config, deezer, naming, spotify, tagger
 from .jobs import Manager
 from .resolver import resolve as resolve_url
 
@@ -42,6 +42,12 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title=config.APP_NAME, lifespan=lifespan)
+
+
+class CancionRequest(BaseModel):
+    """Una cancion de catalogo a la que aun hay que buscarle el video."""
+
+    tags: dict
 
 
 class ResolveRequest(BaseModel):
@@ -231,6 +237,56 @@ def _empareja(canciones: list[dict], avisa) -> list[dict]:
                 } if hallado else None,
             }
     return [t for t in tracks if t]
+
+
+@app.get("/api/listas")
+async def listas(q: str, limite: int = 24) -> dict:
+    """Listas publicas que encajan con lo que se escriba."""
+    try:
+        return {"listas": await asyncio.to_thread(deezer.busca_listas, q, limite)}
+    except Exception as error:
+        raise HTTPException(502, f"No pude buscar listas: {error}")
+
+
+@app.get("/api/listas/{lista_id}")
+async def canciones(lista_id: str) -> dict:
+    """Canciones de una lista. No se busca nada en YouTube todavia: con listas
+    de cien temas eso serian treinta segundos de espera para ver un listado."""
+    try:
+        titulo, temas = await asyncio.to_thread(deezer.lee_lista, lista_id)
+    except Exception as error:
+        raise HTTPException(502, f"No pude leer esa lista: {error}")
+    return {"titulo": titulo, "canciones": temas}
+
+
+@app.post("/api/listas/encolar")
+async def encola_cancion(request: CancionRequest) -> dict:
+    """Busca el video de una cancion de catalogo y la mete en la cola."""
+    tags = dict(request.tags)
+    # La ficha completa (pista, ano, genero) solo se pide de lo que se descarga.
+    tags = await asyncio.to_thread(deezer.completa, tags)
+
+    hallado = await asyncio.to_thread(
+        buscador.busca, tags.get("artist", ""), tags.get("title", ""), tags.get("duration"))
+    if not hallado:
+        raise HTTPException(404, "No he encontrado esa canción en YouTube")
+
+    ajustes = config.load_settings()
+    dest = Path(ajustes["dest"]).expanduser()
+    dest.mkdir(parents=True, exist_ok=True)
+    items = await manager.add([{
+        "url": hallado["url"],
+        "video_id": hallado["video_id"],
+        "title": f"{tags.get('artist','')} - {tags.get('title','')}".strip(" -"),
+        "position": 1,
+        "playlist_count": 1,
+        "tags": tags,
+    }], dest, ajustes["quality"], naming.DEFAULT_TEMPLATE)
+    # Mismas claves que en el emparejado en bloque: una sola forma de leerlo.
+    return {"items": items, "encontrado": {
+        "titulo": hallado["title"], "canal": hallado["uploader"],
+        "duracion": hallado["duration"], "nota": hallado["nota"],
+    }}
 
 
 @app.post("/api/resolve")

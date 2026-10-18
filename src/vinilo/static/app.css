@@ -132,7 +132,38 @@ body {
               text-overflow: ellipsis; white-space: nowrap; }
 .cuenta { color: var(--tenue); font-size: 13px; white-space: nowrap; }
 
-#hallazgos { margin-top: 1.2rem; }
+#listas, #hallazgos { margin-top: 1.2rem; }
+#listas-contenido { max-height: 62vh; overflow-y: auto; }
+
+/* Una lista en los resultados de busqueda */
+.lista {
+  display: flex; align-items: center; gap: .8rem;
+  padding: .55rem 1rem; cursor: pointer; border-bottom: 1px solid var(--borde);
+}
+.lista:last-child { border-bottom: 0; }
+.lista:hover { background: var(--panel-alto); }
+.lista img { width: 42px; height: 42px; border-radius: 5px; object-fit: cover;
+             background: var(--panel-alto); flex: none; }
+.lista .datos { min-width: 0; flex: 1; }
+.lista .nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.lista .autor { font-size: 12px; color: var(--tenue); }
+.lista .temas { font-size: 12px; color: var(--tenue); white-space: nowrap; }
+
+/* Una cancion dentro de una lista abierta */
+.cancion {
+  display: flex; align-items: center; gap: .7rem;
+  padding: .45rem 1rem; border-bottom: 1px solid var(--borde);
+}
+.cancion:last-child { border-bottom: 0; }
+.cancion:hover { background: var(--panel-alto); }
+.cancion .num { color: var(--tenue); font-size: 12px; min-width: 1.6rem;
+                font-variant-numeric: tabular-nums; }
+.cancion .datos { flex: 1; min-width: 0; }
+.cancion .tema { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cancion .quien { font-size: 12px; color: var(--tenue);
+                  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cancion .dur { font-size: 12px; color: var(--tenue); font-variant-numeric: tabular-nums; }
+.cancion.puesta { opacity: .5; }
 #lista-hallazgos { max-height: 60vh; overflow-y: auto; }
 
 .hallazgo {

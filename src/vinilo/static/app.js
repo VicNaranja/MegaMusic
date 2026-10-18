@@ -10,6 +10,9 @@ const estado = {
   avisoMix: false,
   avisoSpotify: false,
   sinVideo: 0,
+  listas: [],          // resultados de buscar listas por nombre
+  canciones: [],       // canciones de la lista abierta
+  puestasCanciones: new Set(),
   hallazgos: [],      // lo que ha devuelto el ultimo resolve
   puestos: new Set(), // hallazgos ya enviados a la cola, para no repetirlos
   items: new Map(),   // id -> item de la cola
@@ -155,11 +158,131 @@ async function busca(url, todo = false) {
   }
 }
 
+const PARECE_URL = /^(https?:\/\/|www\.)|^spotify:/i;
+
 $("buscador").onsubmit = e => {
   e.preventDefault();
-  const url = $("url").value.trim();
-  if (url) busca(url);
+  const texto = $("url").value.trim();
+  if (!texto) return;
+  // Una URL se resuelve; cualquier otra cosa se entiende como busqueda.
+  PARECE_URL.test(texto) ? busca(texto) : buscaListas(texto);
 };
+
+// -- buscador de listas ---------------------------------------------------
+
+async function buscaListas(consulta) {
+  $("url").disabled = true;
+  $("error-busqueda").hidden = true;
+  $("buscando").hidden = false;
+  $("buscando-texto").textContent = `Buscando listas de «${consulta}»…`;
+  $("hallazgos").hidden = true;
+  try {
+    const r = await fetch(`/api/listas?q=${encodeURIComponent(consulta)}`);
+    const d = await r.json();
+    if (!r.ok) {
+      $("error-busqueda").textContent = d.detail || "No pude buscar listas.";
+      $("error-busqueda").hidden = false;
+      return;
+    }
+    estado.listas = d.listas;
+    estado.canciones = [];
+    $("listas-titulo").textContent = `Listas de «${consulta}»`;
+    $("listas-cuenta").textContent = `${d.listas.length}`;
+    $("listas").hidden = false;
+    pintaListas();
+  } catch (error) {
+    $("error-busqueda").textContent = "No pude conectar con el servidor: " + error.message;
+    $("error-busqueda").hidden = false;
+  } finally {
+    $("buscando").hidden = true;
+    $("url").disabled = false;
+  }
+}
+
+function pintaListas() {
+  $("listas-contenido").innerHTML = estado.listas.length
+    ? estado.listas.map((l, i) => `
+        <div class="lista" data-lista="${i}">
+          ${l.portada ? `<img src="${escapa(l.portada)}" alt="" loading="lazy">`
+                      : `<span class="img"></span>`}
+          <div class="datos">
+            <div class="nombre">${escapa(l.titulo)}</div>
+            <div class="autor">${escapa(l.autor)}</div>
+          </div>
+          <span class="temas">${l.temas} temas</span>
+        </div>`).join("")
+    : `<div class="vacio">Ninguna lista con ese nombre.</div>`;
+}
+
+$("listas-cerrar").onclick = () => {
+  if (estado.canciones.length) {   // si hay una lista abierta, volver atras
+    estado.canciones = [];
+    $("listas-titulo").textContent = $("listas-titulo").dataset.anterior || "Listas";
+    $("listas-cuenta").textContent = estado.listas.length;
+    pintaListas();
+    return;
+  }
+  $("listas").hidden = true;
+  estado.listas = [];
+};
+
+$("listas-contenido").onclick = async e => {
+  const fila = e.target.closest("[data-lista]");
+  if (fila) return abreLista(estado.listas[Number(fila.dataset.lista)]);
+
+  const boton = e.target.closest("[data-cancion]");
+  if (!boton) return;
+  const indice = Number(boton.dataset.cancion);
+  boton.disabled = true;
+  boton.textContent = "Buscando…";
+  try {
+    const r = await fetch("/api/listas/encolar", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tags: estado.canciones[indice] }),
+    });
+    const d = await r.json();
+    if (!r.ok) { boton.textContent = "no encontrada"; boton.title = d.detail || ""; return; }
+    estado.puestasCanciones.add(indice);
+    pintaCanciones();
+  } catch (error) {
+    boton.disabled = false;
+    boton.textContent = "Descargar";
+  }
+};
+
+async function abreLista(lista) {
+  $("listas-titulo").dataset.anterior = $("listas-titulo").textContent;
+  $("buscando").hidden = false;
+  $("buscando-texto").textContent = `Abriendo «${lista.titulo}»…`;
+  try {
+    const r = await fetch(`/api/listas/${lista.id}`);
+    const d = await r.json();
+    if (!r.ok) { alert(d.detail); return; }
+    estado.canciones = d.canciones;
+    estado.puestasCanciones.clear();
+    $("listas-titulo").textContent = d.titulo;
+    $("listas-cuenta").textContent = `${d.canciones.length} temas`;
+    pintaCanciones();
+  } finally {
+    $("buscando").hidden = true;
+  }
+}
+
+function pintaCanciones() {
+  $("listas-contenido").innerHTML = estado.canciones.map((c, i) => {
+    const puesta = estado.puestasCanciones.has(i);
+    return `<div class="cancion ${puesta ? "puesta" : ""}">
+      <span class="num">${i + 1}</span>
+      <div class="datos">
+        <div class="tema">${escapa(c.title)}</div>
+        <div class="quien">${escapa(c.artist)}${c.album ? " · " + escapa(c.album) : ""}</div>
+      </div>
+      <span class="dur">${duracion(c.duration)}</span>
+      ${puesta ? `<span class="dur">✓ en cola</span>`
+               : `<button class="secundario" data-cancion="${i}">Descargar</button>`}
+    </div>`;
+  }).join("");
+}
 
 function pintaHallazgos() {
   // Los mixes se generan al vuelo y sin tu sesion: ni coinciden con los que ves
