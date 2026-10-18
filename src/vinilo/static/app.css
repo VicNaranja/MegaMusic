@@ -243,6 +243,14 @@ button.quitar:hover { color: var(--error); background: var(--fondo); }
   background: var(--fondo); border: 1px solid var(--borde); border-radius: 7px;
 }
 .campo input:focus { outline: none; border-color: var(--acento); }
+/* El reproductor del sistema, atenuado para que no cante sobre el fondo oscuro. */
+.escucha {
+  width: 100%; height: 32px; margin-top: .8rem;
+  filter: invert(1) hue-rotate(180deg) brightness(1.1);
+  opacity: .75;
+}
+.escucha:hover { opacity: 1; }
+
 .pie-tags { display: flex; align-items: center; gap: .5rem; margin-top: .8rem; flex-wrap: wrap; }
 .ruta { font-size: 11px; color: var(--tenue); margin-right: auto;
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

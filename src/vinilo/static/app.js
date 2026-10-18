@@ -534,9 +534,12 @@ async function abreTags(id, fila) {
           <input data-tag="${clave}" value="${escapa(tags[clave] ?? "")}">
         </div>`).join("")}
     </div>
+    <audio class="escucha" controls preload="none"
+           src="/api/audio?path=${encodeURIComponent(item.path)}"></audio>
     <div class="pie-tags">
       <span class="ruta" title="${escapa(item.path)}">${escapa(item.path)}</span>
       <span class="guardado" data-ok hidden></span>
+      <button class="secundario" data-finder>Ver en el Finder</button>
       <button class="secundario" data-itunes>Mover a Música</button>
       <button class="principal" data-guardar>Actualizar tags</button>
     </div>`;
@@ -559,6 +562,14 @@ async function abreTags(id, fila) {
     if (cab && nuevos.title) cab.textContent = nuevos.title;
   };
 
+  caja.querySelector("[data-finder]").onclick = async () => {
+    const r = await fetch("/api/revelar", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: item.path }),
+    });
+    if (!r.ok) avisa(caja, "ese fichero ya no está ahí");
+  };
+
   caja.querySelector("[data-itunes]").onclick = async e => {
     if (!estado.itunes) { alert("Configura antes la carpeta de Música, arriba a la izquierda."); return; }
     e.target.disabled = true;
@@ -573,6 +584,7 @@ async function abreTags(id, fila) {
     item.notes = [...item.notes, "movido a la carpeta de Música"];
     e.target.textContent = "En Música ✓";
     caja.querySelector(".ruta").textContent = datos.path;
+    caja.querySelector(".escucha").src = `/api/audio?path=${encodeURIComponent(datos.path)}`;
     avisa(caja, "");
   };
 }

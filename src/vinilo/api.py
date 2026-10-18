@@ -407,6 +407,39 @@ async def write_tags_bulk(request: BulkTagsRequest) -> dict:
     return {"results": results, "changed": sum(1 for r in results if r["ok"])}
 
 
+def _mp3_existente(ruta: str) -> Path:
+    """Valida que sea un MP3 que esta de verdad ahi antes de servirlo o abrirlo."""
+    fichero = Path(ruta)
+    if fichero.suffix.lower() != ".mp3" or not fichero.is_file():
+        raise HTTPException(404, "No existe ese MP3")
+    return fichero
+
+
+@app.get("/api/audio")
+async def audio(path: str) -> FileResponse:
+    """Sirve el MP3 para poder escucharlo sin salir de la aplicacion.
+
+    FileResponse manda Accept-Ranges, que es lo que necesita el reproductor
+    del navegador para poder saltar por la cancion en vez de tragarsela entera.
+    """
+    fichero = _mp3_existente(path)
+    return FileResponse(fichero, media_type="audio/mpeg", filename=fichero.name)
+
+
+@app.post("/api/revelar")
+async def revelar(request: MoveRequest) -> dict:
+    """Abre el Finder con el fichero seleccionado."""
+    fichero = _mp3_existente(request.path)
+    try:
+        await asyncio.to_thread(
+            subprocess.run, ["open", "-R", str(fichero)],
+            capture_output=True, timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise HTTPException(500, f"No pude abrir el Finder: {error}")
+    return {"ok": True}
+
+
 @app.get("/api/artwork")
 async def artwork(path: str) -> Response:
     """La caratula ya embebida en el MP3, para pintarla sin volver a la red."""
