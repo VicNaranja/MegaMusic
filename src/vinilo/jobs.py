@@ -13,6 +13,7 @@ responder y de emitir progreso durante cada descarga.
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -22,6 +23,12 @@ from typing import Any
 from . import config, naming, pipeline
 
 PENDING, ACTIVE, DONE, ERROR, CANCELLED = "pending", "active", "done", "error", "cancelled"
+
+# Donde se recuerda la cola entre sesiones.
+FICHERO_COLA = config.SUPPORT_DIR / "cola.json"
+# Lo que sobrevive a cerrar la app. Ni lo pendiente ni lo activo: al volver a
+# abrir, encontrarse descargas arrancando solas seria desconcertante.
+GUARDABLES = (DONE, ERROR)
 
 # El mismo limite que ya usaba la CLI: yt-dlp emite cientos de eventos por
 # segundo y no tiene sentido empujarlos todos por el socket.
@@ -83,10 +90,59 @@ class Manager:
         self._workers: list[asyncio.Task] = []
         self._loop: asyncio.AbstractEventLoop | None = None
 
+    # -- memoria entre sesiones -------------------------------------------
+
+    def guarda(self) -> None:
+        """Deja en disco lo ya descargado, para reencontrarlo al volver."""
+        pendiente = [self.items[i].public() for i in self.order
+                     if self.items[i].status in GUARDABLES]
+        try:
+            config.SUPPORT_DIR.mkdir(parents=True, exist_ok=True)
+            FICHERO_COLA.write_text(json.dumps(pendiente, ensure_ascii=False))
+        except OSError:
+            pass  # no poder recordar la cola no debe romper nada
+
+    def recupera(self) -> int:
+        """Vuelve a poner en la lista lo que quedo de la sesion anterior.
+
+        Lo que ya no este en disco se descarta: una fila que apunta a un fichero
+        borrado desde el Finder no sirve de nada.
+        """
+        try:
+            guardados = json.loads(FICHERO_COLA.read_text())
+        except (OSError, ValueError):
+            return 0
+
+        for datos in guardados:
+            ruta = datos.get("path") or ""
+            if not ruta or not Path(ruta).is_file():
+                continue
+            item = Item(
+                id=datos.get("id") or uuid.uuid4().hex[:12],
+                url=datos.get("url") or "",
+                title=datos.get("title") or "",
+                position=datos.get("position") or 1,
+                total=datos.get("total") or 1,
+                video_id=datos.get("video_id") or "",
+                dest=Path(ruta).parent,
+                quality=config.DEFAULT_QUALITY,
+                template=naming.DEFAULT_TEMPLATE,
+                status=datos.get("status") or DONE,
+                progress=1.0,
+                path=ruta,
+                error=datos.get("error"),
+                notes=list(datos.get("notes") or []),
+                tags=dict(datos.get("tags") or {}),
+            )
+            self.items[item.id] = item
+            self.order.append(item.id)
+        return len(self.order)
+
     # -- ciclo de vida ----------------------------------------------------
 
     async def start(self) -> None:
         self._loop = asyncio.get_running_loop()
+        self.recupera()
         self._workers = [asyncio.create_task(self._worker(n)) for n in range(self.concurrency)]
 
     async def stop(self) -> None:
@@ -181,6 +237,7 @@ class Manager:
             quitados.append(item_id)
         if quitados:
             self.emit("removed", ids=quitados)
+            self.guarda()
         return len(quitados)
 
     def finished_ids(self) -> list[str]:
@@ -251,6 +308,7 @@ class Manager:
                 if item is not None:
                     item.status, item.error = ERROR, f"{type(error).__name__}: {error}"
                     self.emit("update", item=item.public())
+                    self.guarda()
             finally:
                 self._pending.task_done()
 
@@ -270,6 +328,7 @@ class Manager:
             item.status, item.stage = ERROR, ""
             item.error = f"{type(error).__name__}: {error}"
             self.emit("update", item=item.public())
+            self.guarda()
             return
 
         item.status, item.stage = DONE, ""
@@ -282,3 +341,4 @@ class Manager:
         if not result.placed:
             item.notes.append("el fichero se quedo en la carpeta temporal")
         self.emit("update", item=item.public())
+        self.guarda()
