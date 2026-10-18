@@ -361,6 +361,36 @@ async def quitar(request: RemoveRequest) -> dict:
     return {"removed": manager.remove(request.ids)}
 
 
+@app.post("/api/items/borrar")
+async def borrar(request: RemoveRequest) -> dict:
+    """Quita de la cola y manda los ficheros a la papelera.
+
+    Distinto de /quitar, que solo deja de listarlos. Aqui se tocan los MP3, por
+    eso van a la papelera y no se borran: recuperarlos tiene que ser un clic.
+    """
+    resultados = []
+    for item_id in request.ids:
+        item = manager.items.get(item_id)
+        if item is None:
+            resultados.append({"id": item_id, "ok": False, "error": "ya no está en la cola"})
+            continue
+        if item.status == "active":
+            resultados.append({"id": item_id, "ok": False, "error": "se está descargando"})
+            continue
+        if item.path and Path(item.path).is_file():
+            try:
+                await asyncio.to_thread(config.a_la_papelera, Path(item.path))
+            except OSError as error:
+                resultados.append({"id": item_id, "ok": False, "error": str(error)})
+                continue
+        resultados.append({"id": item_id, "ok": True})
+
+    # De la cola solo salen los que se han podido llevar.
+    borrados = [r["id"] for r in resultados if r["ok"]]
+    manager.remove(borrados)
+    return {"results": resultados, "borrados": len(borrados)}
+
+
 @app.post("/api/items/limpiar")
 async def limpiar(todo: bool = False) -> dict:
     """Vacia la cola. Por defecto solo lo terminado; con `todo`, tambien la espera.

@@ -265,6 +265,7 @@ button.secundario {
   padding: .35rem .75rem; font: inherit; font-size: 13px; cursor: pointer; color: var(--tenue);
   background: none; border: 1px solid var(--borde); border-radius: 8px; white-space: nowrap;
 }
+button.secundario.peligro:hover:not(:disabled) { color: var(--error); border-color: var(--error); }
 button.secundario:hover:not(:disabled) { color: var(--texto); border-color: var(--tenue); }
 button.secundario:disabled { opacity: .35; cursor: default; }
 

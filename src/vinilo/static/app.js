@@ -540,6 +540,7 @@ async function abreTags(id, fila) {
       <span class="ruta" title="${escapa(item.path)}">${escapa(item.path)}</span>
       <span class="guardado" data-ok hidden></span>
       <button class="secundario" data-finder>Ver en el Finder</button>
+      <button class="secundario peligro" data-borrar>Borrar</button>
       <button class="secundario" data-itunes>Mover a Música</button>
       <button class="principal" data-guardar>Actualizar tags</button>
     </div>`;
@@ -560,6 +561,18 @@ async function abreTags(id, fila) {
     // Refresca titulo y subtitulo sin cerrar el editor.
     const cab = fila.querySelector(".titulo");
     if (cab && nuevos.title) cab.textContent = nuevos.title;
+  };
+
+  caja.querySelector("[data-borrar]").onclick = async () => {
+    const nombre = item.tags.title || item.title;
+    if (!confirm(`¿Mandar «${nombre}» a la papelera?\n\nSe quita de la lista y el MP3 va a la papelera, de donde puedes recuperarlo.`)) return;
+    const r = await fetch("/api/items/borrar", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: [item.id] }),
+    });
+    const d = await r.json();
+    if (!d.borrados) { avisa(caja, d.results?.[0]?.error || "no se pudo borrar"); return; }
+    // El socket avisa del borrado y la fila desaparece sola.
   };
 
   caja.querySelector("[data-finder]").onclick = async () => {
@@ -637,6 +650,23 @@ $("aplicar").onclick = async () => {
   $("aviso-masivo").textContent = `${datos.changed} de ${paths.length} actualizados`;
   setTimeout(() => { $("aviso-masivo").textContent = ""; }, 3000);
   pintaCola();
+};
+
+$("borrar-todos").onclick = async () => {
+  const ids = [...estado.marcados];
+  if (!ids.length) return;
+  if (!confirm(`¿Mandar ${ids.length} tema(s) a la papelera?\n\n` +
+               `Se quitan de la lista y los MP3 van a la papelera, de donde puedes recuperarlos.`)) return;
+  const r = await fetch("/api/items/borrar", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids }),
+  });
+  const d = await r.json();
+  const fallos = d.results.length - d.borrados;
+  $("aviso-masivo").textContent =
+    `${d.borrados} a la papelera` + (fallos ? `, ${fallos} sin borrar` : "");
+  setTimeout(() => { $("aviso-masivo").textContent = ""; }, 4000);
+  estado.marcados.clear();
 };
 
 $("mover-todos").onclick = async e => {

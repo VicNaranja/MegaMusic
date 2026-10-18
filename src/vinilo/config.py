@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -40,6 +41,30 @@ def require_ffmpeg() -> Path:
             "Descarga el build arm64 de osxexperts.net y colocalo ahi."
         )
     return directory
+
+
+PAPELERA = Path.home() / ".Trash"
+
+
+def a_la_papelera(fichero: Path) -> Path:
+    """Manda un fichero a la papelera del usuario y devuelve donde ha quedado.
+
+    A la papelera y no borrado: equivocarse al borrar es facil, y recuperarlo
+    tiene que estar a un clic. Se hace moviendo a mano en vez de pidiendoselo al
+    Finder por AppleScript, que exigiria permiso de automatizacion.
+    """
+    PAPELERA.mkdir(parents=True, exist_ok=True)
+    destino = PAPELERA / fichero.name
+    if destino.exists():
+        # En la papelera ya puede haber uno igual de otra vez.
+        raiz, sufijo = destino.stem, destino.suffix
+        for n in range(2, 1000):
+            destino = PAPELERA / f"{raiz} ({n}){sufijo}"
+            if not destino.exists():
+                break
+    # move y no rename: el fichero puede estar en otro volumen.
+    shutil.move(str(fichero), str(destino))
+    return destino
 
 
 def tmp_dir(dest: Path) -> Path:
