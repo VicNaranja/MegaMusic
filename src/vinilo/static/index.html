@@ -11,7 +11,7 @@
   <section class="izquierda">
     <div class="titulo-fila">
       <h1 class="logo">Mega<span>Music</span></h1>
-      <button id="recargar" title="Empezar de cero: vacía la cola y recarga">↻</button>
+      <button id="recargar" title="Vacía la lista entera. No borra ningún fichero.">↻</button>
     </div>
 
     <form id="buscador">
@@ -56,7 +56,8 @@
         <input type="checkbox" id="marca-todos" title="Seleccionar todos los descargados">
         <h2>Cola</h2>
         <span class="cuenta" id="cuenta-cola"></span>
-        <button class="secundario" id="limpiar" style="margin-left:auto" hidden>Limpiar</button>
+        <button class="secundario" id="limpiar" style="margin-left:auto" hidden
+                title="Quita de la lista los temas ya terminados. No borra ningún fichero.">Quitar terminados</button>
       </header>
       <div class="vacio" id="vacio">Aún no has descargado nada.</div>
       <div id="items"></div>
@@ -80,7 +81,8 @@
   <footer>
     <span class="ayuda">Los campos en blanco no se tocan.</span>
     <span class="guardado" id="aviso-masivo"></span>
-    <button class="secundario peligro" id="borrar-todos">Borrar</button>
+    <button class="secundario peligro" id="borrar-todos"
+            title="Manda los MP3 a la papelera y los quita de la lista">Borrar de disco</button>
     <button class="secundario" id="mover-todos">Mover a Música</button>
     <button class="principal" id="aplicar">Actualizar tags</button>
   </footer>

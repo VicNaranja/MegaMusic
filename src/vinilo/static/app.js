@@ -464,7 +464,7 @@ function pintaFila(item) {
       </div>
       <div class="estado ${item.status}">${item.status === "active" ? escapa(item.stage) : ESTADOS[item.status]}</div>
       ${item.status === "active" ? "" : `<button class="quitar" data-quitar="${item.id}"
-              title="Quitar de la lista (no borra el fichero)">✕</button>`}
+              title="Quitar de la lista. El fichero se queda donde está.">✕</button>`}
     </div>
   </div>`;
 }
@@ -540,7 +540,8 @@ async function abreTags(id, fila) {
       <span class="ruta" title="${escapa(item.path)}">${escapa(item.path)}</span>
       <span class="guardado" data-ok hidden></span>
       <button class="secundario" data-finder>Ver en el Finder</button>
-      <button class="secundario peligro" data-borrar>Borrar</button>
+      <button class="secundario peligro" data-borrar
+              title="Manda el MP3 a la papelera y lo quita de la lista">Borrar de disco</button>
       <button class="secundario" data-itunes>Mover a Música</button>
       <button class="principal" data-guardar>Actualizar tags</button>
     </div>`;
