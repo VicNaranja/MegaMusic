@@ -266,6 +266,25 @@ async def listas(q: str, limite: int = 24) -> dict:
         raise HTTPException(502, f"No pude buscar listas: {error}")
 
 
+@app.get("/api/discos")
+async def discos(q: str, limite: int = 24) -> dict:
+    """Discos que encajan con lo que se escriba."""
+    try:
+        return {"listas": await asyncio.to_thread(deezer.busca_discos, q, limite)}
+    except Exception as error:
+        raise HTTPException(502, f"No pude buscar discos: {error}")
+
+
+@app.get("/api/discos/{disco_id}")
+async def canciones_disco(disco_id: str) -> dict:
+    """Canciones de un disco, ya con album, ano, genero y numero de pista."""
+    try:
+        titulo, temas = await asyncio.to_thread(deezer.lee_disco, disco_id)
+    except Exception as error:
+        raise HTTPException(502, f"No pude leer ese disco: {error}")
+    return {"titulo": titulo, "canciones": temas}
+
+
 @app.get("/api/listas/{lista_id}")
 async def canciones(lista_id: str) -> dict:
     """Canciones de una lista. No se busca nada en YouTube todavia: con listas

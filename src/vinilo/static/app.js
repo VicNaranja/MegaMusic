@@ -11,7 +11,8 @@ const estado = {
   avisoSpotify: false,
   sinVideo: 0,
   modo: "listas",      // donde se busca cuando se escribe texto
-  listas: [],          // resultados de buscar listas por nombre
+  fuente: "listas",    // de donde salio lo que hay en el panel: listas o discos
+  listas: [],          // resultados de buscar listas o discos
   canciones: [],       // canciones de la lista abierta
   puestasCanciones: new Set(),
   hallazgos: [],      // lo que ha devuelto el ultimo resolve
@@ -167,7 +168,8 @@ $("buscador").onsubmit = e => {
   if (!texto) return;
   // Una URL siempre se resuelve, este el modo que este: es inequivoca.
   if (PARECE_URL.test(texto)) return busca(texto);
-  estado.modo === "youtube" ? buscaYoutube(texto) : buscaListas(texto);
+  if (estado.modo === "youtube") return buscaYoutube(texto);
+  buscaCatalogo(texto, estado.modo);   // listas o discos
 };
 
 document.querySelector(".modos").onclick = e => {
@@ -176,9 +178,11 @@ document.querySelector(".modos").onclick = e => {
   estado.modo = boton.dataset.modo;
   document.querySelectorAll(".modo").forEach(b =>
     b.classList.toggle("activo", b === boton));
-  $("url").placeholder = estado.modo === "youtube"
-    ? "Busca en YouTube («camela directo») o pega una URL"
-    : "Busca listas («verano 2026») o pega una URL";
+  $("url").placeholder = {
+    youtube: "Busca en YouTube («camela directo») o pega una URL",
+    discos: "Busca un disco («camela rebobinando») o pega una URL",
+    listas: "Busca listas («verano 2026») o pega una URL",
+  }[estado.modo];
   $("url").focus();
 };
 
@@ -215,23 +219,26 @@ async function buscaYoutube(consulta) {
 
 // -- buscador de listas ---------------------------------------------------
 
-async function buscaListas(consulta) {
+async function buscaCatalogo(consulta, tipo) {
   $("url").disabled = true;
   $("error-busqueda").hidden = true;
   $("buscando").hidden = false;
-  $("buscando-texto").textContent = `Buscando listas de «${consulta}»…`;
+  $("buscando-texto").textContent =
+    `Buscando ${tipo === "discos" ? "discos" : "listas"} de «${consulta}»…`;
   $("hallazgos").hidden = true;
   try {
-    const r = await fetch(`/api/listas?q=${encodeURIComponent(consulta)}`);
+    const r = await fetch(`/api/${tipo}?q=${encodeURIComponent(consulta)}`);
     const d = await r.json();
     if (!r.ok) {
-      $("error-busqueda").textContent = d.detail || "No pude buscar listas.";
+      $("error-busqueda").textContent = d.detail || "No pude buscar.";
       $("error-busqueda").hidden = false;
       return;
     }
     estado.listas = d.listas;
+    estado.fuente = tipo;
     estado.canciones = [];
-    $("listas-titulo").textContent = `Listas de «${consulta}»`;
+    $("listas-titulo").textContent =
+      `${tipo === "discos" ? "Discos" : "Listas"} de «${consulta}»`;
     $("listas-cuenta").textContent = `${d.listas.length}`;
     $("listas").hidden = false;
     pintaListas();
@@ -300,7 +307,7 @@ async function abreLista(lista) {
   $("buscando").hidden = false;
   $("buscando-texto").textContent = `Abriendo «${lista.titulo}»…`;
   try {
-    const r = await fetch(`/api/listas/${lista.id}`);
+    const r = await fetch(`/api/${estado.fuente}/${lista.id}`);
     const d = await r.json();
     if (!r.ok) { alert(d.detail); return; }
     estado.canciones = d.canciones;
@@ -317,7 +324,7 @@ function pintaCanciones() {
   $("listas-contenido").innerHTML = estado.canciones.map((c, i) => {
     const puesta = estado.puestasCanciones.has(i);
     return `<div class="cancion ${puesta ? "puesta" : ""}">
-      <span class="num">${i + 1}</span>
+      <span class="num">${c.track_no || i + 1}</span>
       <div class="datos">
         <div class="tema">${escapa(c.title)}</div>
         <div class="quien">${escapa(c.artist)}${c.album ? " · " + escapa(c.album) : ""}</div>

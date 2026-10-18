@@ -47,6 +47,57 @@ def busca_listas(consulta: str, limite: int = 24) -> list[dict]:
     } for p in datos.get("data") or []]
 
 
+def busca_discos(consulta: str, limite: int = 24) -> list[dict]:
+    """Discos que encajan con lo que se escriba."""
+    consulta = (consulta or "").strip()
+    if not consulta:
+        return []
+    datos = _get("search/album", q=consulta, limit=limite)
+    return [{
+        "id": str(a.get("id")),
+        "titulo": a.get("title") or "",
+        "temas": a.get("nb_tracks") or 0,
+        "autor": ((a.get("artist") or {}).get("name")) or "",
+        "portada": a.get("cover_medium") or a.get("cover") or "",
+    } for a in datos.get("data") or []]
+
+
+def lee_disco(disco_id: str) -> tuple[str, list[dict]]:
+    """Devuelve (titulo, canciones) de un disco, ya con sus datos de album.
+
+    Un disco da mejores etiquetas que una lista: el album, el ano y el genero
+    son los de verdad, y el numero de pista significa algo. La API no incluye
+    `track_position` aqui, pero devuelve las pistas en orden, asi que vale el
+    indice; al encolar se confirma con la ficha de la cancion.
+    """
+    datos = _get(f"album/{disco_id}")
+    temas = (datos.get("tracks") or {}).get("data") or []
+    total = datos.get("nb_tracks") or len(temas)
+    fecha = str(datos.get("release_date") or "")
+    generos = (datos.get("genres") or {}).get("data") or []
+    portada = (datos.get("cover_xl") or datos.get("cover_big")
+               or datos.get("cover") or None)
+    artista_disco = ((datos.get("artist") or {}).get("name")) or ""
+
+    canciones = []
+    for indice, t in enumerate(temas, 1):
+        if not t.get("id"):
+            continue
+        cancion = _cancion(t)
+        cancion.update({
+            "album": datos.get("title") or "",
+            "album_artist": artista_disco,
+            "artist": cancion["artist"] or artista_disco,
+            "track_no": indice,
+            "track_total": total,
+            "year": fecha[:4] if len(fecha) >= 4 and fecha[:4].isdigit() else "",
+            "genre": generos[0].get("name") or "" if generos else "",
+            "thumbnail": portada or cancion.get("thumbnail"),
+        })
+        canciones.append(cancion)
+    return datos.get("title") or "", canciones
+
+
 def _cancion(t: dict) -> dict:
     """Normaliza una cancion a los campos que usa el resto del programa."""
     album = t.get("album") or {}
