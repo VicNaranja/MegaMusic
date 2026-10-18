@@ -469,8 +469,24 @@ function pintaFila(item) {
   </div>`;
 }
 
+// Borra de verdad: los MP3 a la papelera y la lista vacia. Lo que se esta
+// descargando se queda, porque su fichero aun no esta terminado.
 $("limpiar").onclick = async () => {
-  await fetch("/api/items/limpiar", { method: "POST" });
+  const ids = [...estado.items.values()]
+    .filter(i => i.status !== "active").map(i => i.id);
+  if (!ids.length) return;
+  const conFichero = [...estado.items.values()]
+    .filter(i => i.status !== "active" && i.path).length;
+  if (!confirm(`¿Borrar ${ids.length} tema(s) de la lista?\n\n` +
+               (conFichero ? `${conFichero} MP3 irán a la papelera, de donde puedes recuperarlos.`
+                           : "Ninguno tiene fichero que borrar."))) return;
+  const r = await fetch("/api/items/borrar", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids }),
+  });
+  const d = await r.json();
+  const fallos = d.results.length - d.borrados;
+  if (fallos) alert(`${d.borrados} borrados, ${fallos} no se pudieron borrar.`);
 };
 
 $("items").onclick = async e => {
