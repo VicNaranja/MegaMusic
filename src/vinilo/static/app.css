@@ -80,6 +80,16 @@ body {
 }
 .logo span { font-weight: 500; }
 
+/* Donde se busca: listas de catalogo o YouTube a pelo. */
+.modos { display: flex; gap: .25rem; margin-bottom: .6rem; }
+.modo {
+  padding: .35rem .9rem; font: inherit; font-size: 13px; cursor: pointer;
+  color: var(--tenue); background: none;
+  border: 1px solid var(--borde); border-radius: 999px;
+}
+.modo:hover { color: var(--texto); }
+.modo.activo { color: var(--fondo); background: var(--acento); border-color: var(--acento); font-weight: 600; }
+
 #url {
   width: 100%; padding: 1rem 1.1rem; font: inherit; font-size: 16px;
   color: var(--texto); background: var(--panel);

@@ -239,6 +239,21 @@ def _empareja(canciones: list[dict], avisa) -> list[dict]:
     return [t for t in tracks if t]
 
 
+@app.get("/api/youtube")
+async def busca_youtube(q: str, cuantos: int = 12) -> dict:
+    """Busqueda libre en YouTube: lo que devuelva, para elegir a ojo."""
+    try:
+        videos = await asyncio.to_thread(buscador.busca_libre, q, cuantos)
+    except Exception as error:
+        raise HTTPException(502, f"No pude buscar en YouTube: {error}")
+    return {"videos": [{
+        "video_id": v["video_id"], "url": v["url"], "title": v["title"],
+        "uploader": v["uploader"], "duration": v["duration"],
+        "position": i + 1, "playlist_count": len(videos),
+        "available": bool(v["url"]),
+    } for i, v in enumerate(videos)]}
+
+
 @app.get("/api/listas")
 async def listas(q: str, limite: int = 24) -> dict:
     """Listas publicas que encajan con lo que se escriba."""

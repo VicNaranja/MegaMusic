@@ -10,6 +10,7 @@ const estado = {
   avisoMix: false,
   avisoSpotify: false,
   sinVideo: 0,
+  modo: "listas",      // donde se busca cuando se escribe texto
   listas: [],          // resultados de buscar listas por nombre
   canciones: [],       // canciones de la lista abierta
   puestasCanciones: new Set(),
@@ -164,9 +165,53 @@ $("buscador").onsubmit = e => {
   e.preventDefault();
   const texto = $("url").value.trim();
   if (!texto) return;
-  // Una URL se resuelve; cualquier otra cosa se entiende como busqueda.
-  PARECE_URL.test(texto) ? busca(texto) : buscaListas(texto);
+  // Una URL siempre se resuelve, este el modo que este: es inequivoca.
+  if (PARECE_URL.test(texto)) return busca(texto);
+  estado.modo === "youtube" ? buscaYoutube(texto) : buscaListas(texto);
 };
+
+document.querySelector(".modos").onclick = e => {
+  const boton = e.target.closest("[data-modo]");
+  if (!boton) return;
+  estado.modo = boton.dataset.modo;
+  document.querySelectorAll(".modo").forEach(b =>
+    b.classList.toggle("activo", b === boton));
+  $("url").placeholder = estado.modo === "youtube"
+    ? "Busca en YouTube («camela directo») o pega una URL"
+    : "Busca listas («verano 2026») o pega una URL";
+  $("url").focus();
+};
+
+async function buscaYoutube(consulta) {
+  $("url").disabled = true;
+  $("error-busqueda").hidden = true;
+  $("buscando").hidden = false;
+  $("buscando-texto").textContent = `Buscando «${consulta}» en YouTube…`;
+  $("listas").hidden = true;
+  try {
+    const r = await fetch(`/api/youtube?q=${encodeURIComponent(consulta)}`);
+    const d = await r.json();
+    if (!r.ok) {
+      $("error-busqueda").textContent = d.detail || "No pude buscar.";
+      $("error-busqueda").hidden = false;
+      return;
+    }
+    // Mismo formato que lo resuelto de una URL: se reaprovecha el panel.
+    estado.hallazgos = d.videos;
+    estado.puestos.clear();
+    estado.avisoMix = estado.avisoSpotify = false;
+    $("fuente").textContent = `YouTube: «${consulta}»`;
+    $("cuenta-fuente").textContent = `${d.videos.length} resultados`;
+    $("hallazgos").hidden = false;
+    pintaHallazgos();
+  } catch (error) {
+    $("error-busqueda").textContent = "No pude conectar con el servidor: " + error.message;
+    $("error-busqueda").hidden = false;
+  } finally {
+    $("buscando").hidden = true;
+    $("url").disabled = false;
+  }
+}
 
 // -- buscador de listas ---------------------------------------------------
 

@@ -85,6 +85,31 @@ def puntua(candidato: dict, artista: str, titulo: str, segundos: float | None) -
     return nota
 
 
+def _normaliza(entrada: dict) -> dict:
+    return {
+        "video_id": entrada.get("id") or "",
+        "url": entrada.get("url") or f"https://www.youtube.com/watch?v={entrada.get('id')}",
+        "title": entrada.get("title") or "",
+        "uploader": entrada.get("uploader") or entrada.get("channel") or "",
+        "duration": entrada.get("duration"),
+    }
+
+
+def busca_libre(consulta: str, cuantos: int = 12) -> list[dict]:
+    """Busqueda por texto, tal cual la devuelve YouTube.
+
+    Sin puntuar ni filtrar: aqui el usuario escribe lo que quiere y elige con
+    los ojos. Puntuar tiene sentido cuando se busca una cancion concreta de un
+    catalogo, no cuando se busca "directos de los 80".
+    """
+    consulta = (consulta or "").strip()
+    if not consulta:
+        return []
+    with YoutubeDL(BUSCAR_OPTS) as ydl:
+        resultado = ydl.extract_info(f"ytsearch{cuantos}:{consulta}", download=False)
+    return [_normaliza(e) for e in (resultado.get("entries") or []) if e and e.get("id")]
+
+
 def busca(artista: str, titulo: str, segundos: float | None = None) -> dict | None:
     """Devuelve el mejor candidato de YouTube, o None si ninguno convence."""
     consulta = f"{artista} {titulo}".strip()
