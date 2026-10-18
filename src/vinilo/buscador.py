@@ -95,7 +95,7 @@ def _normaliza(entrada: dict) -> dict:
     }
 
 
-def busca_libre(consulta: str, cuantos: int = 12) -> list[dict]:
+def busca_libre(consulta: str, cuantos: int = 50) -> list[dict]:
     """Busqueda por texto, tal cual la devuelve YouTube.
 
     Sin puntuar ni filtrar: aqui el usuario escribe lo que quiere y elige con

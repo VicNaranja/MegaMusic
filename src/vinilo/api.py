@@ -243,7 +243,7 @@ def _empareja(canciones: list[dict], avisa) -> list[dict]:
 
 
 @app.get("/api/youtube")
-async def busca_youtube(q: str, cuantos: int = 12) -> dict:
+async def busca_youtube(q: str, cuantos: int = 50) -> dict:
     """Busqueda libre en YouTube: lo que devuelva, para elegir a ojo."""
     try:
         videos = await asyncio.to_thread(buscador.busca_libre, q, cuantos)
