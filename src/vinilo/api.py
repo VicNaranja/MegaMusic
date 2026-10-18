@@ -48,6 +48,9 @@ class CancionRequest(BaseModel):
     """Una cancion de catalogo a la que aun hay que buscarle el video."""
 
     tags: dict
+    # Opcional: sin esto, probar obligaba a cambiar el ajuste guardado, con el
+    # riesgo de dejar el destino del usuario apuntando a otro sitio.
+    dest: str | None = None
 
 
 class ResolveRequest(BaseModel):
@@ -287,7 +290,7 @@ async def encola_cancion(request: CancionRequest) -> dict:
         raise HTTPException(404, "No he encontrado esa canción en YouTube")
 
     ajustes = config.load_settings()
-    dest = Path(ajustes["dest"]).expanduser()
+    dest = Path(request.dest or ajustes["dest"]).expanduser()
     dest.mkdir(parents=True, exist_ok=True)
     items = await manager.add([{
         "url": hallado["url"],
