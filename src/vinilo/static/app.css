@@ -210,7 +210,8 @@ body {
 .fila { border-bottom: 1px solid var(--borde); }
 .fila:last-child { border-bottom: 0; }
 .cabecera-fila {
-  display: grid; grid-template-columns: auto 46px 1fr auto;
+  /* marca, caratula, datos, estado, quitar */
+  display: grid; grid-template-columns: auto 46px 1fr auto auto;
   align-items: center; gap: .8rem; padding: .6rem .8rem; cursor: pointer;
 }
 .cabecera-fila:hover { background: var(--panel-alto); }

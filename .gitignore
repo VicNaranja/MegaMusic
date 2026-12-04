@@ -20,3 +20,6 @@ build/dist/
 dist/
 empaquetado/MegaMusic.iconset/
 empaquetado/icono.png
+
+# macOS
+.DS_Store

@@ -1,0 +1,98 @@
+# MegaMusic
+
+App de escritorio para macOS que busca música, la baja de YouTube como **MP3 a 320 kbps** con los tags bien puestos (artista, álbum, pista, año, género y carátula) y la deja lista para importar en la app Música.
+
+Buscas una lista o un disco por su nombre, eliges qué canciones quieres y MegaMusic encuentra el vídeo que corresponde a cada una. Los metadatos salen del catálogo de Deezer, no del título del vídeo, así que el resultado se ve en Música igual que un disco comprado.
+
+![Abrir un disco y bajar sus canciones](docs/capturas/disco.jpg)
+
+## Qué hace
+
+- **Buscar por listas, discos o en YouTube.** Escribes «verano» y salen las listas públicas que coinciden; escribes el nombre de un disco y salen sus ediciones. También puedes buscar directamente en YouTube o pegar la URL de un vídeo o de una lista.
+- **Elegir antes de descargar.** Nada se baja hasta que pulsas *Descargar* en una canción o *Descargar todo*.
+- **Acertar con el vídeo.** Para cada canción de catálogo busca en YouTube y descarta directos, versiones, karaokes, remixes y vídeos de una hora; se queda con el que dura lo mismo que la pista original (±8 s).
+- **Tags ID3v2.4 completos**, con la carátula del disco a 600×600.
+- **Corregir tags** de una canción, o de varias a la vez (los campos que dejes en blanco no se tocan).
+- **Escuchar el MP3**, abrirlo en el Finder o mandarlo a la papelera desde la propia cola.
+- **Mover a Música**: deja los ficheros en la carpeta *Añadir automáticamente a Música* y la app los importa sola.
+- **La cola se conserva** al cerrar y volver a abrir la app.
+
+## Capturas
+
+| Buscar listas | Buscar en YouTube |
+|---|---|
+| ![Resultados de buscar listas](docs/capturas/listas.jpg) | ![Resultados de buscar en YouTube](docs/capturas/youtube.jpg) |
+
+| Editar los tags de una canción | Editar varias a la vez |
+|---|---|
+| ![Editor de tags](docs/capturas/tags.jpg) | ![Edición en bloque](docs/capturas/masivo.jpg) |
+
+## Cómo funciona
+
+Es un servidor local en Python (FastAPI) con una interfaz web sin frameworks (HTML, CSS y JavaScript). Empaquetado como `.app`, se abre en una ventana nativa (pywebview) en vez de en una pestaña del navegador.
+
+| Pieza | Qué hace |
+|---|---|
+| [`deezer.py`](src/vinilo/deezer.py) | Busca listas y discos en la API pública de Deezer. Solo metadatos. |
+| [`buscador.py`](src/vinilo/buscador.py) | Encuentra en YouTube el vídeo que corresponde a una canción de catálogo. |
+| [`resolver.py`](src/vinilo/resolver.py) | Convierte una URL de YouTube en la lista de vídeos que contiene, sin descargar nada. |
+| [`downloader.py`](src/vinilo/downloader.py) | Descarga el audio y lo pasa a MP3 con yt-dlp y ffmpeg. |
+| [`tagger.py`](src/vinilo/tagger.py) | Escribe los tags ID3 y la carátula con mutagen. |
+| [`jobs.py`](src/vinilo/jobs.py) | La cola de descargas, una detrás de otra. |
+| [`api.py`](src/vinilo/api.py) | API HTTP y WebSocket para la interfaz. |
+| [`static/`](src/vinilo/static/) | La interfaz. |
+
+Si algo falla al etiquetar, el MP3 se guarda igual: un problema con los metadatos nunca impide que la canción llegue al disco.
+
+## Requisitos
+
+- macOS en Apple Silicon (arm64).
+- [uv](https://docs.astral.sh/uv/) para el entorno de Python (usa Python 3.12, que uv instala solo).
+- `ffmpeg` para arm64 dentro de `vendor/`. No se incluye en el repositorio porque ocupa unos 100 MB.
+
+### ffmpeg
+
+Descarga el binario arm64 de [osxexperts.net](https://www.osxexperts.net/) y déjalo en `vendor/ffmpeg`:
+
+```sh
+mkdir -p vendor
+# descomprime ahí el ffmpeg descargado
+chmod +x vendor/ffmpeg
+xattr -d com.apple.quarantine vendor/ffmpeg 2>/dev/null
+vendor/ffmpeg -version
+```
+
+Ojo con los builds de evermeet.cx: son x86_64 y funcionan a través de Rosetta, más despacio.
+
+## Uso
+
+```sh
+uv sync            # instala las dependencias en .venv
+make dev           # arranca el servidor en modo desarrollo
+```
+
+`make dev` escucha en `http://127.0.0.1:8765`; ábrelo en el navegador.
+
+También hay una línea de comandos para bajar una URL sin interfaz:
+
+```sh
+uv run vinilo "https://www.youtube.com/watch?v=..." --dest ~/Music/Bajadas
+```
+
+### Construir la app
+
+```sh
+make app
+```
+
+Deja `dist/MegaMusic.app`, ya firmada en local (ad hoc). Sin esa firma, macOS no abre la app en arm64. Como no está firmada con una cuenta de desarrollador, la primera vez hay que abrirla con clic derecho → *Abrir*.
+
+## Notas
+
+- Los ajustes y la cola se guardan en `~/Library/Application Support/MegaMusic/`.
+- Las peticiones a YouTube van sin sesión: no se leen cookies del navegador. Por eso los *mixes* de YouTube no coinciden con los que ves estando conectado, y algunos vídeos oficiales con restricciones no se pueden bajar.
+- Hay soporte para URLs de Spotify (listas, discos y canciones), pero necesita un *client id* y un *client secret* propios en `settings.json`, y Spotify ahora exige que la cuenta que creó esas credenciales sea Premium. Deezer cubre lo mismo sin pedir nada.
+
+## Aviso
+
+Proyecto personal, para uso privado. Descarga solo música que tengas derecho a descargar y respeta las condiciones de uso de YouTube.

@@ -1,7 +1,7 @@
 [project]
 name = "vinilo"
 version = "0.1.0"
-description = "Add your description here"
+description = "Busca música, la baja de YouTube como MP3 320 etiquetado y la deja lista para Música (macOS)"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
