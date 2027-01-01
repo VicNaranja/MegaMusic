@@ -17,6 +17,12 @@ Buscas una lista o un disco por su nombre, eliges qué canciones quieres y MegaM
 - **Mover a Música**: deja los ficheros en la carpeta *Añadir automáticamente a Música* y la app los importa sola.
 - **La cola se conserva** al cerrar y volver a abrir la app.
 
+### Modo Live
+
+El botón *Live* cambia a un reproductor a tres columnas: pulsas una canción y suena en streaming, sin guardarla en disco. Busca canciones, discos, listas o vídeos de YouTube, y lleva su propia cola con lo que ha sonado y lo que viene, que se puede reordenar. La música sigue sonando al volver a la pantalla de descargas.
+
+La cola de Live no se conserva al cerrar la app, y *Mis listas* todavía está vacía.
+
 ## Capturas
 
 | Buscar listas | Buscar en YouTube |
@@ -37,6 +43,7 @@ Es un servidor local en Python (FastAPI) con una interfaz web sin frameworks (HT
 | [`buscador.py`](src/vinilo/buscador.py) | Encuentra en YouTube el vídeo que corresponde a una canción de catálogo. |
 | [`resolver.py`](src/vinilo/resolver.py) | Convierte una URL de YouTube en la lista de vídeos que contiene, sin descargar nada. |
 | [`downloader.py`](src/vinilo/downloader.py) | Descarga el audio y lo pasa a MP3 con yt-dlp y ffmpeg. |
+| [`live.py`](src/vinilo/live.py) | Pasa el audio de YouTube al reproductor del modo Live, trozo a trozo. |
 | [`tagger.py`](src/vinilo/tagger.py) | Escribe los tags ID3 y la carátula con mutagen. |
 | [`jobs.py`](src/vinilo/jobs.py) | La cola de descargas, una detrás de otra. |
 | [`api.py`](src/vinilo/api.py) | API HTTP y WebSocket para la interfaz. |

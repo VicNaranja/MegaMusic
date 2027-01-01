@@ -1,0 +1,196 @@
+"""Streaming para el modo Live: suena sin descargar nada a disco.
+
+El navegador no habla con YouTube directamente, sino con este servidor, que le
+va pasando los trozos que pide. Asi, si la URL del audio caduca a mitad de una
+cancion, se pide otra sin que el reproductor se entere.
+"""
+
+from __future__ import annotations
+
+import re
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+from typing import Iterator
+
+from yt_dlp import YoutubeDL
+
+from . import buscador
+
+ID_VALIDO = re.compile(r"[A-Za-z0-9_-]{11}")
+
+# YouTube frena las peticiones grandes; a trozos de este tamano va a tope.
+TROZO = 1024 * 1024
+TIEMPO = 20
+# Las URL duran unas seis horas. Se renuevan un poco antes de que caduquen.
+MARGEN = 300
+VIDA_SIN_FECHA = 3600
+
+OPCIONES = {
+    # m4a primero: es lo que WebKit, que es quien pinta la ventana, reproduce
+    # sin pegas. Solo https: las listas HLS no se pueden servir a trozos.
+    "format": ("bestaudio[ext=m4a][protocol=https]/best[ext=mp4][protocol=https]"
+               "/bestaudio[protocol=https]"),
+    "noplaylist": True,
+    "skip_download": True,
+    "quiet": True,
+    "no_warnings": True,
+}
+
+
+class NoSuena(RuntimeError):
+    """Ese video no se puede reproducir, con un motivo que se puede ensenar."""
+
+
+@dataclass
+class Fuente:
+    url: str
+    cabeceras: dict
+    tipo: str
+    duracion: float | None
+    caduca: float
+
+
+class _PorClave:
+    """Un cerrojo por clave, para no hacer dos veces a la vez el mismo trabajo.
+
+    Pasa siempre: se adelanta la siguiente cancion y el usuario la pulsa justo
+    entonces. La segunda peticion espera a la primera y usa su resultado.
+    """
+
+    def __init__(self) -> None:
+        self._guardia = threading.Lock()
+        self._cerrojos: dict = {}
+
+    def __call__(self, clave) -> threading.Lock:
+        with self._guardia:
+            return self._cerrojos.setdefault(clave, threading.Lock())
+
+
+_fuentes: dict[str, Fuente] = {}
+_cerrojo_fuente = _PorClave()
+_hallados: dict[tuple, dict] = {}
+_cerrojo_hallado = _PorClave()
+
+
+def _caducidad(url: str) -> float:
+    consulta = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+    try:
+        return float(consulta["expire"][0]) - MARGEN
+    except (KeyError, ValueError, IndexError):
+        return time.time() + VIDA_SIN_FECHA
+
+
+def fuente(video_id: str, descarta: str = "") -> Fuente:
+    """De donde sale el audio de ese video. Recuerda la respuesta mientras valga.
+
+    `descarta` es una URL que acaba de fallar: si es la que hay guardada, se
+    pide otra; si ya la ha renovado otra peticion, se aprovecha la nueva.
+    """
+    if not ID_VALIDO.fullmatch(video_id or ""):
+        raise NoSuena("Ese vídeo no existe")
+    with _cerrojo_fuente(video_id):
+        guardada = _fuentes.get(video_id)
+        if guardada and guardada.url != descarta and guardada.caduca > time.time():
+            return guardada
+        try:
+            with YoutubeDL(OPCIONES) as ydl:
+                info = ydl.extract_info(
+                    f"https://www.youtube.com/watch?v={video_id}", download=False)
+        except Exception as error:
+            raise NoSuena(f"YouTube no deja reproducirlo: {_motivo(error)}") from error
+        if info.get("is_live") or not info.get("url"):
+            raise NoSuena("Es una emisión en directo, no una canción")
+        nueva = Fuente(
+            url=info["url"],
+            cabeceras=dict(info.get("http_headers") or {}),
+            tipo="audio/mp4" if info.get("ext") in ("m4a", "mp4") else "audio/webm",
+            duracion=info.get("duration"),
+            caduca=_caducidad(info["url"]),
+        )
+        _fuentes[video_id] = nueva
+        return nueva
+
+
+def _motivo(error: Exception) -> str:
+    """El mensaje de yt-dlp sin colores, prefijos ni instrucciones de consola."""
+    texto = re.sub(r"\x1b\[[0-9;]*m", "", str(error))
+    texto = re.sub(r"^ERROR:\s*(\[[^\]]+\]\s*)?([A-Za-z0-9_-]{11}:\s*)?", "", texto)
+    return texto.split("\n")[0].split(". Use --")[0].strip()[:200]
+
+
+def encuentra(artista: str, titulo: str, segundos: float | None) -> dict | None:
+    """El video de una cancion de catalogo, buscandolo una sola vez."""
+    clave = (artista, titulo, segundos)
+    with _cerrojo_hallado(clave):
+        if clave not in _hallados:
+            hallado = buscador.busca(artista, titulo, segundos)
+            if not hallado:
+                return None  # no se recuerda: puede haber sido un mal momento
+            _hallados[clave] = hallado
+        return _hallados[clave]
+
+
+def _pide(origen: Fuente, desde: int, hasta: int) -> tuple[bytes, int]:
+    """Un trozo del audio y el tamano total del fichero."""
+    peticion = urllib.request.Request(
+        origen.url, headers={**origen.cabeceras, "Range": f"bytes={desde}-{hasta}"})
+    with urllib.request.urlopen(peticion, timeout=TIEMPO) as respuesta:
+        datos = respuesta.read()
+        rango = respuesta.headers.get("Content-Range") or ""
+    return datos, int(rango.rpartition("/")[2])
+
+
+def _trozo(video_id: str, desde: int, hasta: int) -> tuple[bytes, int]:
+    """Como `_pide`, pero renovando la URL una vez si YouTube la rechaza."""
+    origen = fuente(video_id)
+    try:
+        return _pide(origen, desde, hasta)
+    except urllib.error.HTTPError as error:
+        if error.code == 416:
+            raise
+    except (OSError, ValueError):
+        pass
+    return _pide(fuente(video_id, descarta=origen.url), desde, hasta)
+
+
+def lee_rango(cabecera: str | None) -> tuple[int, int | None]:
+    """`bytes=100-200` -> (100, 200); `bytes=100-` -> (100, None).
+
+    Los rangos desde el final (`bytes=-500`) se tratan como el fichero entero,
+    que es una respuesta valida y los reproductores no los usan con audio.
+    """
+    encaja = re.fullmatch(r"bytes=(\d+)-(\d*)", (cabecera or "").strip())
+    if not encaja:
+        return 0, None
+    desde = int(encaja[1])
+    hasta = int(encaja[2]) if encaja[2] else None
+    if hasta is not None and hasta < desde:
+        return 0, None
+    return desde, hasta
+
+
+def abre(video_id: str, desde: int, hasta: int | None) -> tuple[Iterator[bytes], int, int, str]:
+    """Devuelve (trozos, ultimo byte, total, tipo) para responder a un rango.
+
+    El primer trozo se pide ya, antes de contestar: si el video no suena, hay
+    que poder decirlo con un error y no con una respuesta cortada.
+    """
+    limite = desde + TROZO - 1
+    primero, total = _trozo(video_id, desde, limite if hasta is None else min(hasta, limite))
+    fin = total - 1 if hasta is None else min(hasta, total - 1)
+
+    def trozos() -> Iterator[bytes]:
+        yield primero
+        siguiente = desde + len(primero)
+        while siguiente <= fin:
+            datos, _ = _trozo(video_id, siguiente, min(fin, siguiente + TROZO - 1))
+            if not datos:
+                return
+            yield datos
+            siguiente += len(datos)
+
+    return trozos(), fin, total, fuente(video_id).tipo

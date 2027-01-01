@@ -32,6 +32,15 @@ def _get(ruta: str, **parametros) -> dict:
     return datos
 
 
+def busca_canciones(consulta: str, limite: int = 50) -> list[dict]:
+    """Canciones sueltas que encajan con lo que se escriba."""
+    consulta = (consulta or "").strip()
+    if not consulta:
+        return []
+    datos = _get("search", q=consulta, limit=limite)
+    return [_cancion(t) for t in datos.get("data") or [] if t.get("id")]
+
+
 def busca_listas(consulta: str, limite: int = 24) -> list[dict]:
     """Listas publicas que encajan con lo que se escriba."""
     consulta = (consulta or "").strip()

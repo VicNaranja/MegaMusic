@@ -4,6 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MegaMusic</title>
 <link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/live.css">
 <canvas id="fondo" aria-hidden="true"></canvas>
 
 <div class="app">
@@ -12,6 +13,7 @@
     <div class="titulo-fila">
       <h1 class="logo">Mega<span>Music</span></h1>
       <button id="recargar" title="Vacía la lista entera. No borra ningún fichero.">↻</button>
+      <button class="ir-live" id="abrir-live" title="Escuchar en directo, sin descargar"><i></i>Live</button>
     </div>
 
     <div class="modos">
@@ -93,6 +95,83 @@
   </footer>
 </aside>
 
+<!-- Modo Live: escuchar sin descargar -->
+<div class="live" id="live" hidden>
+  <aside class="tarjeta">
+    <div class="live-marca">
+      <h1 class="logo">Mega<span>Music</span></h1>
+      <button class="secundario" id="cerrar-live">← Descargas</button>
+    </div>
+    <header><h2>Mis listas</h2></header>
+    <div class="vacio">Aquí irán tus listas de canciones. Todavía no se pueden crear.</div>
+  </aside>
+
+  <main class="tarjeta">
+    <div class="live-busca">
+      <div class="modos" id="live-modos">
+        <button class="modo activo" data-modo-live="canciones" aria-pressed="true">Canciones</button>
+        <button class="modo" data-modo-live="discos" aria-pressed="false">Discos</button>
+        <button class="modo" data-modo-live="listas" aria-pressed="false">Listas</button>
+        <button class="modo" data-modo-live="youtube" aria-pressed="false">YouTube</button>
+      </div>
+      <form id="live-buscador">
+        <input id="live-texto" placeholder="Busca una canción o un artista"
+               aria-label="Buscar música" autocomplete="off" spellcheck="false">
+      </form>
+      <div class="barra-busca" id="live-buscando" hidden><i></i></div>
+      <div class="fallo" id="live-error" role="alert" hidden></div>
+    </div>
+    <header id="live-cabecera" hidden>
+      <button class="secundario" id="live-atras" title="Volver a los resultados" aria-label="Volver a los resultados">←</button>
+      <h2 id="live-titulo"></h2>
+      <span class="cuenta" id="live-cuenta"></span>
+      <button class="secundario" id="live-todo-cola">Añadir a la cola</button>
+      <button class="principal" id="live-todo">Reproducir</button>
+    </header>
+    <div class="rueda" id="live-resultados">
+      <div class="vacio">Busca una canción y púlsala: empieza a sonar sin descargarla.</div>
+    </div>
+  </main>
+
+  <section class="tarjeta">
+    <header>
+      <h2>Cola</h2>
+      <span class="cuenta" id="live-cola-cuenta"></span>
+      <button class="secundario" id="live-vaciar" style="margin-left:auto" hidden
+              title="Quita todo menos lo que está sonando">Vaciar</button>
+    </header>
+    <div class="rueda" id="live-cola"></div>
+  </section>
+
+  <footer class="tarjeta reproductor" id="live-barra">
+    <div class="ahora">
+      <span class="portada" id="live-portada"></span>
+      <span class="texto">
+        <span class="tema" id="live-tema"></span>
+        <span class="quien" id="live-quien"></span>
+      </span>
+    </div>
+    <div class="mandos">
+      <div class="botones">
+        <button class="redondo" id="live-prev" title="Anterior" aria-label="Anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zM9.5 12l8.5 6V6z"/></svg></button>
+        <button class="redondo grande" id="live-play"></button>
+        <button class="redondo" id="live-next" title="Siguiente" aria-label="Siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6zM16 6h2v12h-2z"/></svg></button>
+      </div>
+      <div class="avance">
+        <span id="live-ahora"></span>
+        <input type="range" id="live-avance" min="0" max="1" step="0.1" value="0" aria-label="Posición en la canción">
+        <span id="live-total"></span>
+      </div>
+    </div>
+    <div class="volumen">
+      <button class="redondo" id="live-mudo" title="Silenciar"></button>
+      <input type="range" id="live-volumen" min="0" max="1" step="0.01" value="1" aria-label="Volumen">
+    </div>
+  </footer>
+  <audio id="live-audio" preload="auto"></audio>
+</div>
+
 <script src="/static/fondo.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/live.js"></script>
 </html>

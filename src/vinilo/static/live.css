@@ -1,0 +1,169 @@
+/* Modo Live: tres columnas a pantalla completa y el reproductor abajo.
+   Cada columna desplaza por su cuenta; la pagina no se mueve. */
+
+/* -- el boton que lleva de un modo al otro ------------------------------- */
+.ir-live {
+  margin-left: auto; flex: none;
+  display: inline-flex; align-items: center; gap: .45rem;
+  padding: .4rem .95rem; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  color: var(--texto); background: none;
+  border: 1px solid var(--acento); border-radius: 999px;
+}
+.ir-live:hover { background: color-mix(in srgb, var(--acento) 18%, transparent); }
+.ir-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--acento); }
+/* Late solo si hay algo sonando: desde las descargas se sabe de donde viene. */
+.sonando .ir-live i { animation: late 1.4s ease-in-out infinite; }
+@keyframes late { 50% { opacity: .25; transform: scale(.75); } }
+
+/* La barra de edicion multiple es de la otra pantalla y flota sobre todo. */
+.en-live #masivo { display: none; }
+.en-live { overflow: hidden; }
+
+.live {
+  position: fixed; inset: 0; z-index: 1;
+  display: grid; gap: 1rem; padding: 1rem;
+  grid-template-columns: 220px minmax(0, 1fr) 310px;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.live > .tarjeta { display: flex; flex-direction: column; min-height: 0; }
+.live .rueda { flex: 1; min-height: 0; overflow-y: auto; }
+.live button:focus-visible, .live input:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.live .tarjeta > header { min-height: 56px; }
+
+/* -- columna 1: mis listas ------------------------------------------------ */
+.live-marca { padding: 1.1rem 1rem .9rem; border-bottom: 1px solid var(--borde); }
+.live-marca .logo { font-size: 1.35rem; margin: 0 0 .9rem; }
+.live .vacio { padding: 2rem 1.2rem; font-size: 13px; }
+
+/* -- columna 2: buscar y elegir ------------------------------------------- */
+.live-busca { padding: 1rem 1rem .9rem; border-bottom: 1px solid var(--borde); }
+.live-busca .modos { flex-wrap: wrap; }
+#live-texto {
+  width: 100%; padding: .7rem .9rem; font: inherit; font-size: 15px;
+  color: var(--texto); background: var(--fondo);
+  border: 1px solid var(--borde); border-radius: 10px;
+}
+#live-texto:focus { outline: none; border-color: var(--acento); }
+#live-texto::placeholder { color: var(--tenue); }
+.live-busca .barra-busca { margin-top: .6rem; }
+#live-cabecera h2 { flex: 1; min-width: 0; }
+#live-cabecera button { flex: none; }
+
+.tema-live { display: flex; align-items: center; border-bottom: 1px solid var(--borde); }
+.tema-live:last-child { border-bottom: 0; }
+.tema-live:hover { background: var(--panel-alto); }
+
+/* La fila entera es el boton de sonar, para no tener que apuntar. */
+.pulsa {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: .75rem;
+  padding: .45rem .3rem .45rem 1rem; text-align: left; cursor: pointer;
+  font: inherit; color: inherit; background: none; border: 0;
+}
+.pulsa:disabled { opacity: .45; cursor: default; }
+.portada {
+  position: relative; flex: none; width: 40px; height: 40px;
+  border-radius: 5px; overflow: hidden; background: var(--panel-alto);
+}
+.portada img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.portada svg {
+  position: absolute; inset: 0; margin: auto; width: 18px; height: 18px;
+  fill: #fff; opacity: 0; filter: drop-shadow(0 0 4px #000);
+}
+.pulsa:hover:not(:disabled) .portada svg, .pulsa:focus-visible .portada svg { opacity: 1; }
+.pulsa:hover:not(:disabled) .portada img, .pulsa:focus-visible .portada img { filter: brightness(.5); }
+
+.texto { flex: 1; min-width: 0; }
+.texto > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.texto .tema { font-size: 14px; }
+.texto .quien { font-size: 12px; color: var(--tenue); }
+.texto .mal { font-size: 12px; color: var(--error); white-space: normal; }
+.pulsa .dur { font-size: 12px; color: var(--tenue); font-variant-numeric: tabular-nums; }
+.suena-ahora .tema { color: var(--acento); font-weight: 600; }
+
+.redondo {
+  flex: none; width: 30px; height: 30px; margin-right: .6rem;
+  display: grid; place-items: center; cursor: pointer;
+  color: var(--tenue); background: none; border: 0; border-radius: 50%;
+  font: inherit; font-size: 15px; line-height: 1;
+}
+.redondo:hover:not(:disabled) { color: var(--texto); background: var(--borde); }
+.redondo:disabled { opacity: .35; cursor: default; }
+.redondo svg { width: 16px; height: 16px; fill: currentColor; }
+.redondo.hecho { color: var(--ok); }
+
+/* -- columna 3: la cola ---------------------------------------------------- */
+.tramo {
+  padding: .7rem 1rem .3rem; margin: 0;
+  font-size: 12px; font-weight: 600; color: var(--tenue);
+}
+#live-cola .tema-live { border-bottom: 0; }
+#live-cola .pulsa { padding-left: 1rem; }
+#live-cola .redondo { width: 26px; height: 26px; margin-right: .5rem; font-size: 13px; }
+#live-cola .pasada { opacity: .55; }
+#live-cola .pasada:hover { opacity: 1; }
+#live-cola .suena-ahora { background: color-mix(in srgb, var(--acento) 12%, transparent); }
+#live-cola .venidera .pulsa { padding-left: .2rem; }
+.asa {
+  flex: none; width: 24px; height: 40px; margin-left: .3rem; padding: 0;
+  cursor: grab; touch-action: none; color: var(--tenue); background: none; border: 0;
+  font-size: 14px; opacity: .5; border-radius: 5px;
+}
+.venidera:hover .asa, .asa:focus-visible { opacity: 1; }
+.venidera.en-mano { background: var(--panel-alto); box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+.venidera.en-mano .asa { cursor: grabbing; }
+
+/* -- el reproductor --------------------------------------------------------- */
+.live .reproductor {
+  grid-column: 1 / -1;
+  display: grid; align-items: center; gap: 1.2rem; flex-direction: initial;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
+  padding: .7rem 1rem;
+}
+.ahora { display: flex; align-items: center; gap: .8rem; min-width: 0; }
+.ahora .portada { width: 52px; height: 52px; }
+.mandos { display: flex; flex-direction: column; align-items: center; gap: .35rem; }
+.botones { display: flex; align-items: center; gap: .5rem; }
+.botones .redondo { margin: 0; width: 34px; height: 34px; color: var(--texto); }
+.botones .redondo svg { width: 20px; height: 20px; }
+.botones .grande { width: 42px; height: 42px; background: var(--acento); color: #fff; }
+.botones .grande:hover:not(:disabled) { background: color-mix(in srgb, var(--acento) 85%, #fff); color: #fff; }
+.botones .grande svg { width: 22px; height: 22px; }
+.cargando .grande svg { visibility: hidden; }
+.cargando .grande::after {
+  content: ""; grid-area: 1 / 1; width: 20px; height: 20px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.35); border-top-color: #fff;
+  animation: gira .8s linear infinite;
+}
+.botones .grande svg { grid-area: 1 / 1; }
+@keyframes gira { to { transform: rotate(360deg); } }
+
+.avance { display: flex; align-items: center; gap: .6rem; width: 100%; }
+.avance span { font-size: 11px; color: var(--tenue); min-width: 2.4rem; font-variant-numeric: tabular-nums; }
+.avance span:first-child { text-align: right; }
+.volumen { display: flex; align-items: center; justify-content: flex-end; gap: .2rem; }
+.volumen .redondo { margin: 0; }
+.volumen input { max-width: 110px; }
+
+.live input[type=range] {
+  -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 16px; margin: 0;
+  background: none; cursor: pointer; --p: 0%;
+}
+.live input[type=range]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, var(--acento) var(--p), var(--borde) var(--p));
+}
+.live input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px;
+  border-radius: 50%; background: #fff;
+}
+.live input[type=range]:disabled { cursor: default; }
+.live input[type=range]:disabled::-webkit-slider-thumb { visibility: hidden; }
+
+@media (max-width: 66rem) {
+  .live { grid-template-columns: 180px minmax(0, 1fr) 270px; gap: .7rem; padding: .7rem; }
+  .live-marca .logo { font-size: 1.1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sonando .ir-live i { animation: none; }
+  .cargando .grande::after { animation-duration: 2.5s; }
+}

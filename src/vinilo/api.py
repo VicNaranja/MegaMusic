@@ -12,18 +12,19 @@ import socket
 import subprocess
 import threading
 import time
+import urllib.error
 import webbrowser
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, Response
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from concurrent.futures import ThreadPoolExecutor
 
-from . import buscador, config, deezer, naming, spotify, tagger
+from . import buscador, config, deezer, live, naming, spotify, tagger
 from .jobs import Manager
 from .resolver import resolve as resolve_url
 
@@ -51,6 +52,15 @@ class CancionRequest(BaseModel):
     # Opcional: sin esto, probar obligaba a cambiar el ajuste guardado, con el
     # riesgo de dejar el destino del usuario apuntando a otro sitio.
     dest: str | None = None
+
+
+class SonarRequest(BaseModel):
+    """Lo que hace falta para que suene: el video, o la cancion para buscarlo."""
+
+    video_id: str = ""
+    artist: str = ""
+    title: str = ""
+    duration: float | None = None
 
 
 class ResolveRequest(BaseModel):
@@ -255,6 +265,15 @@ async def busca_youtube(q: str, cuantos: int = 50) -> dict:
         "position": i + 1, "playlist_count": len(videos),
         "available": bool(v["url"]),
     } for i, v in enumerate(videos)]}
+
+
+@app.get("/api/canciones")
+async def busca_canciones(q: str, limite: int = 50) -> dict:
+    """Canciones sueltas del catalogo, para el modo Live."""
+    try:
+        return {"canciones": await asyncio.to_thread(deezer.busca_canciones, q, limite)}
+    except Exception as error:
+        raise HTTPException(502, f"No pude buscar canciones: {error}")
 
 
 @app.get("/api/listas")
@@ -491,6 +510,51 @@ async def audio(path: str) -> FileResponse:
     """
     fichero = _mp3_existente(path)
     return FileResponse(fichero, media_type="audio/mpeg", filename=fichero.name)
+
+
+@app.post("/api/live/prepara")
+async def prepara(request: SonarRequest) -> dict:
+    """Deja una cancion lista para sonar y devuelve que video es.
+
+    Se llama al pulsarla y tambien con la siguiente de la cola, para que al
+    llegar su turno arranque sin esperas.
+    """
+    video_id = request.video_id
+    try:
+        if not video_id:
+            hallado = await asyncio.to_thread(
+                live.encuentra, request.artist, request.title, request.duration)
+            if not hallado:
+                raise HTTPException(404, "No he encontrado esa canción en YouTube")
+            video_id = hallado["video_id"]
+        origen = await asyncio.to_thread(live.fuente, video_id)
+    except HTTPException:
+        raise
+    except live.NoSuena as error:
+        raise HTTPException(409, str(error))
+    except Exception as error:
+        raise HTTPException(502, f"No pude buscarla en YouTube: {error}")
+    return {"video_id": video_id, "duration": origen.duracion}
+
+
+@app.get("/api/live/audio/{video_id}")
+async def audio_live(video_id: str, request: Request) -> Response:
+    """Pasa el audio de YouTube al reproductor segun lo va pidiendo."""
+    desde, hasta = live.lee_rango(request.headers.get("range"))
+    try:
+        trozos, fin, total, tipo = await asyncio.to_thread(live.abre, video_id, desde, hasta)
+    except live.NoSuena as error:
+        raise HTTPException(409, str(error))
+    except urllib.error.HTTPError as error:
+        raise HTTPException(416 if error.code == 416 else 502, f"YouTube responde {error.code}")
+    except (OSError, ValueError) as error:
+        raise HTTPException(502, f"Se ha cortado la conexión con YouTube: {error}")
+    return StreamingResponse(trozos, status_code=206, media_type=tipo, headers={
+        "Accept-Ranges": "bytes",
+        "Content-Range": f"bytes {desde}-{fin}/{total}",
+        "Content-Length": str(fin - desde + 1),
+        "Cache-Control": "no-store",
+    })
 
 
 @app.post("/api/revelar")
