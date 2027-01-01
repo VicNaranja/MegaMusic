@@ -168,6 +168,44 @@ def busca_tema(consulta: str, limite: int = 100) -> list[dict]:
     return canciones[:limite]
 
 
+def _llano(texto: str) -> str:
+    plano = unicodedata.normalize("NFD", (texto or "").lower())
+    return " ".join("".join(c if c.isalnum() else " " for c in plano
+                            if not unicodedata.combining(c)).split())
+
+
+def radio(consulta: str, limite: int = 50) -> tuple[str, list[dict]]:
+    """Devuelve (artista, canciones) de la radio de Deezer para lo que se escriba.
+
+    Deezer solo hace radios de artista. Si se escribe una cancion, vale la de
+    quien la canta, y esa cancion va la primera. Cada vez salen otras distintas.
+    """
+    consulta = (consulta or "").strip()
+    if not consulta:
+        return "", []
+    artistas = _get("search/artist", q=consulta, limit=10).get("data") or []
+    # Un artista solo cuenta si se llama justo asi: buscando «manu chao me
+    # gustas tu» Deezer ofrece a otros que no tienen nada que ver.
+    clavados = [a for a in artistas if _llano(a.get("name")) == _llano(consulta)]
+    primera = []
+    if clavados:
+        artista = max(clavados, key=lambda a: a.get("nb_fan") or 0)
+    else:
+        primera = _con_nombre(_get("search", q=consulta, limit=1).get("data") or [])
+        artista = primera[0].get("artist") if primera else next(iter(artistas), None)
+    if not artista:
+        return "", []
+
+    temas = _get(f"artist/{artista['id']}/radio", limit=limite).get("data") or []
+    vistas, canciones = set(), []
+    for t in [*primera, *_con_nombre(temas)]:
+        clave = _huella(t)
+        if t.get("id") and clave not in vistas:
+            vistas.add(clave)
+            canciones.append(_cancion(t))
+    return artista.get("name") or consulta, canciones
+
+
 def busca_listas(consulta: str, limite: int = 24) -> list[dict]:
     """Listas publicas que encajan con lo que se escriba."""
     consulta = (consulta or "").strip()

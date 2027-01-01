@@ -293,12 +293,35 @@ async def busca_youtube(q: str, cuantos: int = 50) -> dict:
         videos = await asyncio.to_thread(buscador.busca_libre, q, cuantos)
     except Exception as error:
         raise HTTPException(502, f"No pude buscar en YouTube: {error}")
-    return {"videos": [{
+    return {"videos": _videos(videos)}
+
+
+def _videos(videos: list[dict]) -> list[dict]:
+    return [{
         "video_id": v["video_id"], "url": v["url"], "title": v["title"],
         "uploader": v["uploader"], "duration": v["duration"],
         "position": i + 1, "playlist_count": len(videos),
         "available": bool(v["url"]),
-    } for i, v in enumerate(videos)]}
+    } for i, v in enumerate(videos)]
+
+
+@app.get("/api/radio-youtube")
+async def radio_youtube(q: str) -> dict:
+    """La radio de YouTube Music para una cancion o un artista."""
+    try:
+        return {"videos": _videos(await asyncio.to_thread(live.radio, q))}
+    except Exception as error:
+        raise HTTPException(502, f"No pude poner la radio de YouTube: {error}")
+
+
+@app.get("/api/radio-deezer")
+async def radio_deezer(q: str) -> dict:
+    """La radio de Deezer para un artista, o para quien canta una cancion."""
+    try:
+        artista, canciones = await asyncio.to_thread(deezer.radio, q)
+    except Exception as error:
+        raise HTTPException(502, f"No pude poner la radio de Deezer: {error}")
+    return {"artista": artista, "canciones": canciones}
 
 
 @app.get("/api/canciones")

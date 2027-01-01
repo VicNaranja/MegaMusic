@@ -237,6 +237,8 @@ def _crea_app() -> FastAPI:
         ("/api/canciones", "GET", api.busca_canciones),
         ("/api/temas", "GET", api.busca_tema),
         ("/api/youtube", "GET", api.busca_youtube),
+        ("/api/radio-youtube", "GET", api.radio_youtube),
+        ("/api/radio-deezer", "GET", api.radio_deezer),
         ("/api/discos", "GET", api.discos),
         ("/api/discos/{disco_id}", "GET", api.canciones_disco),
         ("/api/listas", "GET", api.listas),

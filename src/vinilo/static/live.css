@@ -58,6 +58,7 @@
 /* -- columna 2: buscar y elegir ------------------------------------------- */
 .live-busca { padding: 1rem 1rem .9rem; border-bottom: 1px solid var(--borde); }
 .live-busca .modos { flex-wrap: wrap; }
+.live-busca .modo { padding: .35rem .72rem; }
 #live-texto {
   width: 100%; padding: .7rem .9rem; font: inherit; font-size: calc(15px * var(--letra));
   color: var(--texto); background: var(--fondo);

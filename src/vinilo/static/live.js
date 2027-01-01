@@ -389,6 +389,8 @@
     discos: "Busca un disco",
     listas: "Busca listas de otros («verano 2026»)",
     youtube: "Busca en YouTube o pega una URL",
+    "radio-youtube": "Una canción o un artista, y YouTube sigue",
+    "radio-deezer": "Un artista, y Deezer mezcla parecidos",
   };
 
   async function pide(url, opciones) {
@@ -436,6 +438,7 @@
     const titulo = `«${texto}»`;
     if (tipo === "temas") ensena({ titulo, entera: true, canciones: d.canciones.map(deCatalogo) }, TEMAS);
     else if (tipo === "canciones") ensena({ titulo, canciones: d.canciones.map(deCatalogo) });
+    else if (tipo.startsWith("radio-")) ensena(deRadio(tipo, texto, d));
     else if (tipo === "youtube") ensena({ titulo, canciones: d.videos.map(deYoutube) });
     else ensena({ titulo, tipo, grupos: d.listas });
   }

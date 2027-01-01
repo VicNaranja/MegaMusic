@@ -149,13 +149,30 @@ def relacionadas(video_id: str) -> list[dict]:
     """
     if not ID_VALIDO.fullmatch(video_id or ""):
         raise NoSuena("Ese vídeo no existe")
+    return _mix(video_id, f"RD{video_id}")
+
+
+def _mix(video_id: str, lista: str) -> list[dict]:
+    """Las canciones de una lista automatica de YouTube, sin la de partida."""
     opciones = {**buscador.BUSCAR_OPTS, "playlistend": CUANTAS_RELACIONADAS}
     with YoutubeDL(opciones) as ydl:
         mix = ydl.extract_info(
-            f"https://www.youtube.com/watch?v={video_id}&list=RD{video_id}", download=False)
+            f"https://www.youtube.com/watch?v={video_id}&list={lista}", download=False)
     return [buscador.normaliza(e) for e in mix.get("entries") or []
             if e and e.get("id") and e["id"] != video_id
             and 0 < (e.get("duration") or 0) <= LARGO_MAXIMO]
+
+
+def radio(consulta: str) -> list[dict]:
+    """La radio de YouTube Music a partir de lo que se escriba.
+
+    Arranca en el primer video que parezca una cancion, que va el primero.
+    """
+    primera = next((v for v in buscador.busca_libre(consulta, 10)
+                    if v["video_id"] and 0 < (v["duration"] or 0) <= LARGO_MAXIMO), None)
+    if not primera:
+        return []
+    return [primera, *_mix(primera["video_id"], f"RDAMVM{primera['video_id']}")]
 
 
 def _duraciones(cabecera: bytes) -> list[tuple[int, int]]:

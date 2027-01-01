@@ -427,6 +427,7 @@
       const titulo = `«${texto}»`;
       if (tipo === "temas") return { titulo, entera: true, canciones: d.canciones.map(deCatalogo), desde: TEMAS };
       if (tipo === "canciones") return { titulo, canciones: d.canciones.map(deCatalogo) };
+      if (tipo.startsWith("radio-")) return deRadio(tipo, texto, d);
       if (tipo === "youtube") return { titulo, canciones: d.videos.map(deYoutube) };
       return { titulo, tipo, grupos: d.listas };
     });
@@ -436,6 +437,7 @@
   const PISTAS = {
     canciones: "Busca una canción o un artista", temas: "Un género, una época, un ambiente…",
     discos: "Busca un disco", listas: "Busca listas de otros", youtube: "Busca en YouTube",
+    "radio-youtube": "Una canción o un artista", "radio-deezer": "Un artista",
   };
   $("modos").onclick = e => {
     const b = e.target.closest("[data-modo]");

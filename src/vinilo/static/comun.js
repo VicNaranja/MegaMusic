@@ -42,6 +42,12 @@ const deYoutube = v => v.tags ? { ...deCatalogo(v.tags), video_id: v.video_id, s
     sinVideo: !v.duration,
   };
 
+/* Una radio, venga de donde venga, como una vista que se puede poner entera. */
+const deRadio = (tipo, texto, d) => ({
+  titulo: `Radio de ${d.artista || `«${texto}»`}`, entera: true,
+  canciones: tipo === "radio-youtube" ? d.videos.map(deYoutube) : d.canciones.map(deCatalogo),
+});
+
 /* Lo que se guarda de una cancion. El video de las de catalogo no se guarda:
  * si un dia lo borran de YouTube, se busca otro y ya esta. */
 const ficha = (c, conVideo = false) => ({
