@@ -786,6 +786,8 @@ function conecta() {
   const ws = new WebSocket(`ws://${location.host}/ws`);
   ws.onmessage = e => {
     const msg = JSON.parse(e.data);
+    // Live tambien sigue la cola: de ahi sabe cuando una cancion llega a Musica.
+    document.dispatchEvent(new CustomEvent("cola-descargas", { detail: msg }));
     if (msg.kind === "state") { estado.items.clear(); msg.items.forEach(guarda); }
     else if (msg.kind === "added") msg.items.forEach(guarda);
     else if (msg.kind === "update") {

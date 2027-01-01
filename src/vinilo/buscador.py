@@ -85,7 +85,7 @@ def puntua(candidato: dict, artista: str, titulo: str, segundos: float | None) -
     return nota
 
 
-def _normaliza(entrada: dict) -> dict:
+def normaliza(entrada: dict) -> dict:
     return {
         "video_id": entrada.get("id") or "",
         "url": entrada.get("url") or f"https://www.youtube.com/watch?v={entrada.get('id')}",
@@ -107,7 +107,7 @@ def busca_libre(consulta: str, cuantos: int = 50) -> list[dict]:
         return []
     with YoutubeDL(BUSCAR_OPTS) as ydl:
         resultado = ydl.extract_info(f"ytsearch{cuantos}:{consulta}", download=False)
-    return [_normaliza(e) for e in (resultado.get("entries") or []) if e and e.get("id")]
+    return [normaliza(e) for e in (resultado.get("entries") or []) if e and e.get("id")]
 
 
 def busca(artista: str, titulo: str, segundos: float | None = None) -> dict | None:

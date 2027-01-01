@@ -177,6 +177,12 @@ def save_settings(cambios: dict) -> dict:
                   "spotify_client_id", "spotify_client_secret"):
         if clave in cambios:
             datos[clave] = str(cambios[clave])
+    if "seguir" in cambios:
+        datos["seguir"] = bool(cambios["seguir"])
+    if "letra" in cambios:
+        datos["letra"] = float(cambios["letra"])
+    if "anchos" in cambios:  # vacio: los de fabrica
+        datos["anchos"] = {k: int(v) for k, v in cambios["anchos"].items() if k in ("izq", "der")}
     try:
         SUPPORT_DIR.mkdir(parents=True, exist_ok=True)
         SETTINGS_FILE.write_text(json.dumps(datos, indent=2, ensure_ascii=False))

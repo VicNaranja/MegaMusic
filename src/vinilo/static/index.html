@@ -102,14 +102,21 @@
       <h1 class="logo">Mega<span>Music</span></h1>
       <button class="secundario" id="cerrar-live">← Descargas</button>
     </div>
-    <header><h2>Mis listas</h2></header>
-    <div class="vacio">Aquí irán tus listas de canciones. Todavía no se pueden crear.</div>
+    <header>
+      <h2>Mis listas</h2>
+      <button class="secundario" id="live-nueva" style="margin-left:auto">Nueva</button>
+    </header>
+    <form class="live-nombre" id="live-form-nueva" hidden>
+      <input id="live-nombre-nueva" placeholder="Nombre de la lista" aria-label="Nombre de la lista nueva" maxlength="80" autocomplete="off">
+    </form>
+    <div class="rueda" id="live-mis-listas"></div>
   </aside>
 
   <main class="tarjeta">
     <div class="live-busca">
       <div class="modos" id="live-modos">
         <button class="modo activo" data-modo-live="canciones" aria-pressed="true">Canciones</button>
+        <button class="modo" data-modo-live="temas" aria-pressed="false">Géneros</button>
         <button class="modo" data-modo-live="discos" aria-pressed="false">Discos</button>
         <button class="modo" data-modo-live="listas" aria-pressed="false">Listas</button>
         <button class="modo" data-modo-live="youtube" aria-pressed="false">YouTube</button>
@@ -124,8 +131,15 @@
     <header id="live-cabecera" hidden>
       <button class="secundario" id="live-atras" title="Volver a los resultados" aria-label="Volver a los resultados">←</button>
       <h2 id="live-titulo"></h2>
+      <form class="live-nombre" id="live-form-renombra" hidden>
+        <input id="live-nombre-lista" aria-label="Nombre de la lista" maxlength="80" autocomplete="off">
+      </form>
       <span class="cuenta" id="live-cuenta"></span>
-      <button class="secundario" id="live-todo-cola">Añadir a la cola</button>
+      <button class="redondo" id="live-renombra" title="Cambiar el nombre" aria-label="Cambiar el nombre de la lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z"/></svg></button>
+      <button class="redondo" id="live-borra" title="Borrar la lista" aria-label="Borrar la lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/></svg></button>
+      <button class="redondo" id="live-todo-guarda" title="Guardar todas en una lista" aria-label="Guardar todas en una lista"></button>
+      <button class="secundario" id="live-todo-musica" title="Descarga las canciones de la lista y las importa en Música">A Música</button>
+      <button class="secundario" id="live-todo-cola">A la cola</button>
       <button class="principal" id="live-todo">Reproducir</button>
     </header>
     <div class="rueda" id="live-resultados">
@@ -140,8 +154,17 @@
       <button class="secundario" id="live-vaciar" style="margin-left:auto" hidden
               title="Quita todo menos lo que está sonando">Vaciar</button>
     </header>
+    <label class="seguir" title="Cuando suene la última de la cola, añade más canciones parecidas, según YouTube">
+      <input type="checkbox" role="switch" id="live-seguir">
+      <span>Seguir con relacionadas</span>
+    </label>
     <div class="rueda" id="live-cola"></div>
   </section>
+
+  <div class="tirador" data-tira="izq" role="separator" aria-orientation="vertical" tabindex="0"
+       aria-label="Ancho de Mis listas" title="Arrastra para cambiar el ancho. Doble clic: el de siempre."></div>
+  <div class="tirador" data-tira="der" role="separator" aria-orientation="vertical" tabindex="0"
+       aria-label="Ancho de la cola" title="Arrastra para cambiar el ancho. Doble clic: el de siempre."></div>
 
   <footer class="tarjeta reproductor" id="live-barra">
     <div class="ahora">
@@ -150,6 +173,8 @@
         <span class="tema" id="live-tema"></span>
         <span class="quien" id="live-quien"></span>
       </span>
+      <button class="redondo" id="live-guarda" title="Guardar en una lista" aria-label="Guardar en una lista la que suena"></button>
+      <button class="redondo musica" id="live-musica"></button>
     </div>
     <div class="mandos">
       <div class="botones">
@@ -164,10 +189,14 @@
       </div>
     </div>
     <div class="volumen">
+      <button class="secundario" id="live-relacionadas"
+              title="Ver canciones parecidas a la que suena, según YouTube">Relacionadas</button>
       <button class="redondo" id="live-mudo" title="Silenciar"></button>
       <input type="range" id="live-volumen" min="0" max="1" step="0.01" value="1" aria-label="Volumen">
     </div>
   </footer>
+  <div class="menu" id="live-menu" role="dialog" aria-label="Guardar en una lista" hidden></div>
+  <div class="aviso-live" id="live-aviso" role="status" hidden></div>
   <audio id="live-audio" preload="auto"></audio>
 </div>
 

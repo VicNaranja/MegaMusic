@@ -134,6 +134,27 @@ def encuentra(artista: str, titulo: str, segundos: float | None) -> dict | None:
         return _hallados[clave]
 
 
+# El mix trae tambien recopilatorios de una hora, que no son una cancion.
+LARGO_MAXIMO = 12 * 60
+CUANTAS_RELACIONADAS = 40
+
+
+def relacionadas(video_id: str) -> list[dict]:
+    """Lo que YouTube pondria despues de ese video: su mix automatico.
+
+    Va sin sesion, asi que es el mix generico y no el de la cuenta del usuario.
+    """
+    if not ID_VALIDO.fullmatch(video_id or ""):
+        raise NoSuena("Ese vídeo no existe")
+    opciones = {**buscador.BUSCAR_OPTS, "playlistend": CUANTAS_RELACIONADAS}
+    with YoutubeDL(opciones) as ydl:
+        mix = ydl.extract_info(
+            f"https://www.youtube.com/watch?v={video_id}&list=RD{video_id}", download=False)
+    return [buscador.normaliza(e) for e in mix.get("entries") or []
+            if e and e.get("id") and e["id"] != video_id
+            and 0 < (e.get("duration") or 0) <= LARGO_MAXIMO]
+
+
 def _pide(origen: Fuente, desde: int, hasta: int) -> tuple[bytes, int]:
     """Un trozo del audio y el tamano total del fichero."""
     peticion = urllib.request.Request(

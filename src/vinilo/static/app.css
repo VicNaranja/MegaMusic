@@ -22,6 +22,7 @@
   --aviso: #d9a441;
   --error: #e5564a;
   --radio: 10px;
+  --letra: 1;  /* la cambian Control + y Control -; todos los textos la siguen */
 }
 
 * { box-sizing: border-box; }
@@ -35,7 +36,7 @@ body {
   margin: 0;
   background: var(--fondo);
   color: var(--texto);
-  font: 15px/1.5 ui-sans-serif, -apple-system, system-ui, sans-serif;
+  font: calc(15px * var(--letra))/1.5 ui-sans-serif, -apple-system, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -58,7 +59,7 @@ body {
 
 #recargar {
   width: 26px; height: 26px; flex: none; margin-top: .3rem;
-  font-size: 15px; line-height: 1; cursor: pointer;
+  font-size: calc(15px * var(--letra)); line-height: 1; cursor: pointer;
   color: var(--tenue); background: none;
   border: 1px solid var(--borde); border-radius: 50%;
   transition: color .15s, border-color .15s, transform .3s;
@@ -83,7 +84,7 @@ body {
 /* Donde se busca: listas de catalogo o YouTube a pelo. */
 .modos { display: flex; gap: .25rem; margin-bottom: .6rem; }
 .modo {
-  padding: .35rem .9rem; font: inherit; font-size: 13px; cursor: pointer;
+  padding: .35rem .9rem; font: inherit; font-size: calc(13px * var(--letra)); cursor: pointer;
   color: var(--tenue); background: none;
   border: 1px solid var(--borde); border-radius: 999px;
 }
@@ -91,14 +92,14 @@ body {
 .modo.activo { color: var(--fondo); background: var(--acento); border-color: var(--acento); font-weight: 600; }
 
 #url {
-  width: 100%; padding: 1rem 1.1rem; font: inherit; font-size: 16px;
+  width: 100%; padding: 1rem 1.1rem; font: inherit; font-size: calc(16px * var(--letra));
   color: var(--texto); background: var(--panel);
   border: 1px solid var(--borde); border-radius: 12px;
 }
 #url:focus { outline: none; border-color: var(--acento); }
 #url::placeholder { color: var(--tenue); }
 
-#buscando { margin-top: .7rem; font-size: 13px; color: var(--tenue); }
+#buscando { margin-top: .7rem; font-size: calc(13px * var(--letra)); color: var(--tenue); }
 #buscando-texto { display: block; margin-top: .4rem; }
 
 /* Indeterminada a proposito: no se sabe cuantos temas tiene la lista hasta
@@ -114,11 +115,11 @@ body {
 }
 @media (prefers-reduced-motion: reduce) { .barra-busca > i { animation-duration: 3s; } }
 #error-busqueda { margin-top: .7rem; }
-.aviso-lista { padding: .6rem 1rem; font-size: 12px; color: var(--aviso);
+.aviso-lista { padding: .6rem 1rem; font-size: calc(12px * var(--letra)); color: var(--aviso);
                border-bottom: 1px solid var(--borde); }
 
 .carpetas { display: flex; flex-direction: column; gap: .35rem; margin-top: .6rem; align-items: flex-start; }
-.carpetas button { font-size: 12px; color: var(--tenue);
+.carpetas button { font-size: calc(12px * var(--letra)); color: var(--tenue);
   background: none; border: 1px solid var(--borde); border-radius: 999px;
   padding: .35rem .8rem; cursor: pointer; font-family: inherit;
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -138,9 +139,9 @@ body {
 }
 .tarjeta > header input[type=checkbox] { accent-color: var(--acento); width: 15px; height: 15px; }
 .tarjeta > header input[type=checkbox]:disabled { opacity: .25; }
-.tarjeta h2 { font-size: .95rem; margin: 0; overflow: hidden;
+.tarjeta h2 { font-size: calc(.95rem * var(--letra)); margin: 0; overflow: hidden;
               text-overflow: ellipsis; white-space: nowrap; }
-.cuenta { color: var(--tenue); font-size: 13px; white-space: nowrap; }
+.cuenta { color: var(--tenue); font-size: calc(13px * var(--letra)); white-space: nowrap; }
 
 #listas, #hallazgos { margin-top: 1.2rem; }
 #listas-contenido { max-height: 62vh; overflow-y: auto; }
@@ -155,9 +156,9 @@ body {
 .lista img { width: 42px; height: 42px; border-radius: 5px; object-fit: cover;
              background: var(--panel-alto); flex: none; }
 .lista .datos { min-width: 0; flex: 1; }
-.lista .nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.lista .autor { font-size: 12px; color: var(--tenue); }
-.lista .temas { font-size: 12px; color: var(--tenue); white-space: nowrap; }
+.lista .nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(14px * var(--letra)); }
+.lista .autor { font-size: calc(12px * var(--letra)); color: var(--tenue); }
+.lista .temas { font-size: calc(12px * var(--letra)); color: var(--tenue); white-space: nowrap; }
 
 /* Una cancion dentro de una lista abierta */
 .cancion {
@@ -166,13 +167,13 @@ body {
 }
 .cancion:last-child { border-bottom: 0; }
 .cancion:hover { background: var(--panel-alto); }
-.cancion .num { color: var(--tenue); font-size: 12px; min-width: 1.6rem;
+.cancion .num { color: var(--tenue); font-size: calc(12px * var(--letra)); min-width: 1.6rem;
                 font-variant-numeric: tabular-nums; }
 .cancion .datos { flex: 1; min-width: 0; }
-.cancion .tema { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cancion .quien { font-size: 12px; color: var(--tenue);
+.cancion .tema { font-size: calc(14px * var(--letra)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cancion .quien { font-size: calc(12px * var(--letra)); color: var(--tenue);
                   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cancion .dur { font-size: 12px; color: var(--tenue); font-variant-numeric: tabular-nums; }
+.cancion .dur { font-size: calc(12px * var(--letra)); color: var(--tenue); font-variant-numeric: tabular-nums; }
 .cancion.puesta { opacity: .5; }
 #lista-hallazgos { max-height: 60vh; overflow-y: auto; }
 
@@ -182,18 +183,18 @@ body {
 }
 .hallazgo:last-child { border-bottom: 0; }
 .hallazgo:hover { background: var(--panel-alto); }
-.hallazgo .num { color: var(--tenue); font-size: 12px; min-width: 1.4rem;
+.hallazgo .num { color: var(--tenue); font-size: calc(12px * var(--letra)); min-width: 1.4rem;
                  font-variant-numeric: tabular-nums; }
 .hallazgo .nombre { flex: 1; min-width: 0; overflow: hidden;
                     text-overflow: ellipsis; white-space: nowrap; }
-.hallazgo .dur { color: var(--tenue); font-size: 12px; font-variant-numeric: tabular-nums; }
+.hallazgo .dur { color: var(--tenue); font-size: calc(12px * var(--letra)); font-variant-numeric: tabular-nums; }
 .hallazgo-bloque { border-bottom: 1px solid var(--borde); }
 .hallazgo-bloque:last-child { border-bottom: 0; }
 .hallazgo-bloque .hallazgo { border-bottom: 0; }
 
 /* Lo que se ha encontrado en YouTube para esa cancion de Spotify. */
 .encontrado {
-  font-size: 12px; color: var(--tenue); padding: 0 1rem .5rem 2.6rem;
+  font-size: calc(12px * var(--letra)); color: var(--tenue); padding: 0 1rem .5rem 2.6rem;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .encontrado .canal { opacity: .7; }
@@ -223,16 +224,16 @@ body {
 .caratula { width: 46px; height: 46px; border-radius: 5px; object-fit: cover;
             background: var(--panel-alto); display: block; }
 .datos { min-width: 0; }
-.titulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.sub { font-size: 12px; color: var(--tenue); margin-top: .1rem;
+.titulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(14px * var(--letra)); }
+.sub { font-size: calc(12px * var(--letra)); color: var(--tenue); margin-top: .1rem;
        overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.estado { font-size: 12px; color: var(--tenue); text-align: right; white-space: nowrap; }
-.estado.done { color: var(--ok); font-size: 15px; }
+.estado { font-size: calc(12px * var(--letra)); color: var(--tenue); text-align: right; white-space: nowrap; }
+.estado.done { color: var(--ok); font-size: calc(15px * var(--letra)); }
 .estado.error { color: var(--error); }
 
 button.quitar {
   background: none; border: 0; color: var(--tenue); cursor: pointer;
-  font-size: 14px; padding: .2rem .35rem; line-height: 1; border-radius: 5px;
+  font-size: calc(14px * var(--letra)); padding: .2rem .35rem; line-height: 1; border-radius: 5px;
 }
 button.quitar:hover { color: var(--error); background: var(--fondo); }
 
@@ -240,17 +241,17 @@ button.quitar:hover { color: var(--error); background: var(--fondo); }
 .barra > i { display: block; height: 100%; background: var(--acento);
              border-radius: 2px; transition: width .2s linear; }
 
-.nota { font-size: 12px; color: var(--aviso); margin-top: .15rem; }
-.fallo { font-size: 12px; color: var(--error); margin-top: .15rem; }
+.nota { font-size: calc(12px * var(--letra)); color: var(--aviso); margin-top: .15rem; }
+.fallo { font-size: calc(12px * var(--letra)); color: var(--error); margin-top: .15rem; }
 
 /* -- tags, desplegados dentro de la fila -------------------------------- */
 .tags { padding: .2rem 1rem 1rem 1rem; border-top: 1px solid var(--borde); }
 .campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .55rem; }
 .campo { display: flex; flex-direction: column; gap: .2rem; }
 .campo.ancho { grid-column: 1 / -1; }
-.campo label { font-size: 10px; color: var(--tenue); text-transform: uppercase; letter-spacing: .05em; }
+.campo label { font-size: calc(10px * var(--letra)); color: var(--tenue); text-transform: uppercase; letter-spacing: .05em; }
 .campo input {
-  padding: .45rem .6rem; font: inherit; font-size: 13px; color: var(--texto);
+  padding: .45rem .6rem; font: inherit; font-size: calc(13px * var(--letra)); color: var(--texto);
   background: var(--fondo); border: 1px solid var(--borde); border-radius: 7px;
 }
 .campo input:focus { outline: none; border-color: var(--acento); }
@@ -263,25 +264,25 @@ button.quitar:hover { color: var(--error); background: var(--fondo); }
 .escucha:hover { opacity: 1; }
 
 .pie-tags { display: flex; align-items: center; gap: .5rem; margin-top: .8rem; flex-wrap: wrap; }
-.ruta { font-size: 11px; color: var(--tenue); margin-right: auto;
+.ruta { font-size: calc(11px * var(--letra)); color: var(--tenue); margin-right: auto;
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* -- botones ------------------------------------------------------------ */
 button.principal {
-  padding: .5rem 1rem; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  padding: .5rem 1rem; font: inherit; font-size: calc(14px * var(--letra)); font-weight: 600; cursor: pointer;
   background: var(--acento); color: #fff; border: 0; border-radius: 8px;
 }
 button.principal:disabled { opacity: .45; cursor: default; }
 button.secundario {
-  padding: .35rem .75rem; font: inherit; font-size: 13px; cursor: pointer; color: var(--tenue);
+  padding: .35rem .75rem; font: inherit; font-size: calc(13px * var(--letra)); cursor: pointer; color: var(--tenue);
   background: none; border: 1px solid var(--borde); border-radius: 8px; white-space: nowrap;
 }
 button.secundario.peligro:hover:not(:disabled) { color: var(--error); border-color: var(--error); }
 button.secundario:hover:not(:disabled) { color: var(--texto); border-color: var(--tenue); }
 button.secundario:disabled { opacity: .35; cursor: default; }
 
-.vacio { color: var(--tenue); text-align: center; padding: 3rem 1rem; font-size: 14px; }
-.guardado { color: var(--ok); font-size: 12px; }
+.vacio { color: var(--tenue); text-align: center; padding: 3rem 1rem; font-size: calc(14px * var(--letra)); }
+.guardado { color: var(--ok); font-size: calc(12px * var(--letra)); }
 
 /* -- barra flotante de edicion multiple --------------------------------- */
 #masivo {
@@ -292,8 +293,8 @@ button.secundario:disabled { opacity: .35; cursor: default; }
   box-shadow: 0 16px 40px rgba(0,0,0,.6);
 }
 #masivo header { display: flex; align-items: center; gap: .8rem; margin-bottom: .7rem; }
-#masivo h3 { margin: 0; font-size: .9rem; }
+#masivo h3 { margin: 0; font-size: calc(.9rem * var(--letra)); }
 #masivo footer { display: flex; align-items: center; gap: .6rem; margin-top: .8rem; }
-.ayuda { font-size: 12px; color: var(--tenue); margin-right: auto; }
+.ayuda { font-size: calc(12px * var(--letra)); color: var(--tenue); margin-right: auto; }
 
 [hidden] { display: none !important; }

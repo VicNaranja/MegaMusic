@@ -9,27 +9,82 @@ que no sirve. Las listas son en la practica las mismas: los curadores grandes
 from __future__ import annotations
 
 import json
+import re
+import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, wait
 
 API = "https://api.deezer.com"
 AGENTE = "MegaMusic/0.1"
 TIEMPO = 25
 
+# Cuantas listas se consultan para un genero o una palabra clave, y cuantas
+# canciones de cada una.
+LISTAS_POR_TEMA = 15
+CANCIONES_POR_LISTA = 100
+# Una lista que tarde mas que esto se queda fuera: con las demas sobra.
+PACIENCIA = 6
+
+# Deezer admite 50 peticiones cada 5 segundos. Un tema gasta 16, asi que con
+# varios seguidos se llega; basta con esperar un poco.
+CUOTA_AGOTADA = 4
+ESPERAS = (1.5, 3, 5)
+
 
 def _get(ruta: str, **parametros) -> dict:
+    """Pide algo a Deezer, esperando si se ha agotado la cuota."""
+    for espera in (*ESPERAS, None):
+        datos = _pide(ruta, **parametros)
+        error = datos.get("error") if isinstance(datos, dict) else None
+        if not error:
+            return datos
+        if error.get("code") != CUOTA_AGOTADA or espera is None:
+            # Deezer devuelve 200 con el error dentro en vez de un codigo HTTP.
+            raise RuntimeError(f"Deezer: {error.get('message') or 'error desconocido'}")
+        time.sleep(espera)
+    raise RuntimeError("inalcanzable")
+
+
+def _pide(ruta: str, **parametros) -> dict:
     url = f"{API}/{ruta}"
     if parametros:
         url += "?" + urllib.parse.urlencode(parametros)
     peticion = urllib.request.Request(url, headers={"User-Agent": AGENTE})
     with urllib.request.urlopen(peticion, timeout=TIEMPO) as respuesta:
-        datos = json.load(respuesta)
-    # Deezer devuelve 200 con un objeto de error dentro en vez de un codigo HTTP.
-    if isinstance(datos, dict) and "error" in datos and datos["error"]:
-        mensaje = datos["error"].get("message") or "error desconocido"
-        raise RuntimeError(f"Deezer: {mensaje}")
-    return datos
+        return json.load(respuesta)
+
+
+_nombres: dict[int, str] = {}
+
+
+def _con_nombre(fichas: list[dict]) -> list[dict]:
+    """Repara los artistas que Deezer llama «Unknown».
+
+    Pasa con todo un artista a la vez (Peret, por ejemplo): en sus canciones y
+    discos sale asi, pero su propia ficha si tiene el nombre. Importa mas que
+    para pintarlo: con el se busca el video y se rellenan los tags.
+    """
+    malos = {a["id"] for f in fichas
+             if (a := f.get("artist") or {}).get("name") == "Unknown" and a.get("id")}
+    faltan = [i for i in malos if i not in _nombres]
+
+    def pregunta(artista_id: int) -> None:
+        try:
+            _nombres[artista_id] = _get(f"artist/{artista_id}").get("name") or "Unknown"
+        except Exception:
+            pass  # se queda como venia
+
+    if faltan:
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            list(pool.map(pregunta, faltan))
+    for f in fichas:
+        artista = f.get("artist") or {}
+        if artista.get("id") in malos:
+            artista["name"] = _nombres.get(artista["id"], "Unknown")
+    return fichas
 
 
 def busca_canciones(consulta: str, limite: int = 50) -> list[dict]:
@@ -38,7 +93,79 @@ def busca_canciones(consulta: str, limite: int = 50) -> list[dict]:
     if not consulta:
         return []
     datos = _get("search", q=consulta, limit=limite)
-    return [_cancion(t) for t in datos.get("data") or [] if t.get("id")]
+    return [_cancion(t) for t in _con_nombre(datos.get("data") or []) if t.get("id")]
+
+
+# Palabras que, buscadas tal cual, llevan a otra cosa: «rumba» es la congolena,
+# «rap» el frances e «infantil» sale en portugues.
+MEJOR_DICHO = {
+    "rumba": "rumba flamenca",
+    "rap": "hip hop",
+    "infantil": "canciones infantiles",
+    "romántica": "baladas románticas",
+    "pop español": "éxitos españoles",
+    "relajante": "música relajante piano",
+    "para cocinar": "cocinar",
+}
+
+# Lo ya buscado en esta sesion: volver a un genero es instantaneo.
+_temas: dict[str, list[dict]] = {}
+
+
+def _huella(t: dict) -> tuple[str, str]:
+    """La misma cancion en otra edicion cuenta como la misma.
+
+    Se ignora lo que va entre parentesis o tras un guion («Remastered 2011»),
+    que es lo unico que cambia entre el disco original y los recopilatorios.
+    """
+    titulo = re.split(r"\s*[(\[]|\s+-\s+", t.get("title") or "")[0] or t.get("title") or ""
+    plano = unicodedata.normalize("NFD", titulo.lower())
+    plano = "".join(c for c in plano if c.isalnum())
+    return ((t.get("artist") or {}).get("name") or "").lower(), plano
+
+
+def busca_tema(consulta: str, limite: int = 100) -> list[dict]:
+    """Canciones de un genero, una epoca o un ambiente: «flamenco», «para correr».
+
+    Deezer no etiqueta las canciones con eso, pero la gente si: hay listas
+    publicas con ese nombre a montones. Una sola es el gusto de alguien; lo que
+    se repite en varias es lo que de verdad va con el tema, y sale primero.
+    """
+    consulta = (consulta or "").strip().lower()
+    if not consulta:
+        return []
+    consulta = MEJOR_DICHO.get(consulta, consulta)
+    if consulta in _temas:
+        return _temas[consulta][:limite]
+    listas = _get("search/playlist", q=consulta, limit=LISTAS_POR_TEMA).get("data") or []
+
+    def temas(lista: dict) -> list[dict]:
+        try:
+            return _get(f"playlist/{lista['id']}/tracks", limit=CANCIONES_POR_LISTA).get("data") or []
+        except Exception:
+            return []  # una lista que no contesta no estropea las demas
+
+    votos: dict[tuple, int] = {}
+    fichas: dict[tuple, dict] = {}
+    pool = ThreadPoolExecutor(max_workers=10)
+    pedidas = [pool.submit(temas, lista) for lista in listas]
+    wait(pedidas, timeout=PACIENCIA)
+    pool.shutdown(wait=False, cancel_futures=True)
+    for pedida in pedidas:
+        vistas = set()
+        for t in pedida.result() if pedida.done() and not pedida.cancelled() else []:
+            clave = _huella(t)
+            if not t.get("id") or clave in vistas:
+                continue
+            vistas.add(clave)
+            votos[clave] = votos.get(clave, 0) + 1
+            fichas.setdefault(clave, t)
+
+    orden = sorted(fichas, key=lambda k: (votos[k], fichas[k].get("rank") or 0), reverse=True)
+    canciones = [_cancion(t) for t in _con_nombre([fichas[k] for k in orden[:200]])]
+    if canciones:
+        _temas[consulta] = canciones
+    return canciones[:limite]
 
 
 def busca_listas(consulta: str, limite: int = 24) -> list[dict]:
@@ -68,7 +195,7 @@ def busca_discos(consulta: str, limite: int = 24) -> list[dict]:
         "temas": a.get("nb_tracks") or 0,
         "autor": ((a.get("artist") or {}).get("name")) or "",
         "portada": a.get("cover_medium") or a.get("cover") or "",
-    } for a in datos.get("data") or []]
+    } for a in _con_nombre(datos.get("data") or [])]
 
 
 def lee_disco(disco_id: str) -> tuple[str, list[dict]]:
@@ -81,6 +208,7 @@ def lee_disco(disco_id: str) -> tuple[str, list[dict]]:
     """
     datos = _get(f"album/{disco_id}")
     temas = (datos.get("tracks") or {}).get("data") or []
+    _con_nombre([datos, *temas])
     total = datos.get("nb_tracks") or len(temas)
     fecha = str(datos.get("release_date") or "")
     generos = (datos.get("genres") or {}).get("data") or []
@@ -134,7 +262,7 @@ def lee_lista(lista_id: str) -> tuple[str, list[dict]]:
     """Devuelve (titulo, canciones) de una lista."""
     datos = _get(f"playlist/{lista_id}")
     temas = (datos.get("tracks") or {}).get("data") or []
-    return datos.get("title") or "", [_cancion(t) for t in temas if t.get("id")]
+    return datos.get("title") or "", [_cancion(t) for t in _con_nombre(temas) if t.get("id")]
 
 
 def completa(cancion: dict) -> dict:

@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from concurrent.futures import ThreadPoolExecutor
 
-from . import buscador, config, deezer, live, naming, spotify, tagger
+from . import buscador, config, deezer, listas as mis_listas, live, naming, spotify, tagger
 from .jobs import Manager
 from .resolver import resolve as resolve_url
 
@@ -63,6 +63,33 @@ class SonarRequest(BaseModel):
     duration: float | None = None
 
 
+class CancionLive(BaseModel):
+    """Una cancion tal como la maneja el modo Live, y como se guarda en una lista."""
+
+    clave: str
+    titulo: str
+    artista: str = ""
+    album: str = ""
+    duracion: float | None = None
+    portada: str | None = None
+    video_id: str = ""
+    # La ficha de catalogo; no la hay si la cancion salio de buscar en YouTube.
+    tags: dict | None = None
+
+
+class ListaRequest(BaseModel):
+    nombre: str
+    canciones: list[CancionLive] = []
+
+
+class CancionesRequest(BaseModel):
+    canciones: list[CancionLive]
+
+
+class ClavesRequest(BaseModel):
+    claves: list[str]
+
+
 class ResolveRequest(BaseModel):
     url: str
     # El usuario ha pedido expresamente expandir el mix que traia la URL.
@@ -98,6 +125,11 @@ class SettingsRequest(BaseModel):
     dest: str | None = None
     quality: str | None = None
     itunes_dir: str | None = None
+    # Modo Live: al acabarse la cola, seguir con canciones relacionadas.
+    seguir: bool | None = None
+    # Ancho en px de las columnas laterales de Live; {} vuelve a los de fabrica.
+    anchos: dict[str, float] | None = None
+    letra: float | None = None  # 1 es el tamano normal
 
 
 class MoveRequest(BaseModel):
@@ -274,6 +306,15 @@ async def busca_canciones(q: str, limite: int = 50) -> dict:
         return {"canciones": await asyncio.to_thread(deezer.busca_canciones, q, limite)}
     except Exception as error:
         raise HTTPException(502, f"No pude buscar canciones: {error}")
+
+
+@app.get("/api/temas")
+async def busca_tema(q: str, limite: int = 100) -> dict:
+    """Canciones de un genero, una epoca o cualquier palabra clave."""
+    try:
+        return {"canciones": await asyncio.to_thread(deezer.busca_tema, q, limite)}
+    except Exception as error:
+        raise HTTPException(502, f"No pude buscar canciones de eso: {error}")
 
 
 @app.get("/api/listas")
@@ -537,6 +578,15 @@ async def prepara(request: SonarRequest) -> dict:
     return {"video_id": video_id, "duration": origen.duracion}
 
 
+@app.get("/api/live/relacionadas/{video_id}")
+async def relacionadas(video_id: str) -> dict:
+    """Canciones parecidas a la que suena, segun el mix de YouTube."""
+    try:
+        return {"videos": await asyncio.to_thread(live.relacionadas, video_id)}
+    except Exception as error:
+        raise HTTPException(502, f"No pude buscar canciones relacionadas: {error}")
+
+
 @app.get("/api/live/audio/{video_id}")
 async def audio_live(video_id: str, request: Request) -> Response:
     """Pasa el audio de YouTube al reproductor segun lo va pidiendo."""
@@ -555,6 +605,105 @@ async def audio_live(video_id: str, request: Request) -> Response:
         "Content-Length": str(fin - desde + 1),
         "Cache-Control": "no-store",
     })
+
+
+def _con_listas(hace, *datos) -> dict:
+    """Aplica un cambio a las listas y devuelve como quedan todas.
+
+    Corre en el event loop a proposito: los cambios van de uno en uno y no hay
+    forma de que dos escrituras se pisen.
+    """
+    try:
+        resultado = hace(*datos)
+    except mis_listas.NoEsta as error:
+        raise HTTPException(404, str(error))
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+    except OSError as error:
+        raise HTTPException(500, f"No he podido guardar la lista: {error}")
+    return {"listas": mis_listas.todas(), "resultado": resultado}
+
+
+def _sueltas(canciones: list[CancionLive]) -> list[dict]:
+    return [c.model_dump() for c in canciones]
+
+
+@app.get("/api/live/listas")
+async def lee_listas() -> dict:
+    ajustes = config.load_settings()
+    return {**_con_listas(lambda: None), "seguir": ajustes.get("seguir") is True,
+            "anchos": ajustes.get("anchos") or {}, "letra": ajustes.get("letra") or 1,
+            "en_musica": mis_listas.en_musica()}
+
+
+@app.post("/api/live/listas")
+async def crea_lista(request: ListaRequest) -> dict:
+    return _con_listas(mis_listas.crea, request.nombre, _sueltas(request.canciones))
+
+
+@app.post("/api/live/listas/{lista_id}/renombrar")
+async def renombra_lista(lista_id: str, request: ListaRequest) -> dict:
+    return _con_listas(mis_listas.renombra, lista_id, request.nombre)
+
+
+@app.post("/api/live/listas/{lista_id}/borrar")
+async def borra_lista(lista_id: str) -> dict:
+    return _con_listas(mis_listas.borra, lista_id)
+
+
+@app.post("/api/live/listas/{lista_id}/anadir")
+async def anade_a_lista(lista_id: str, request: CancionesRequest) -> dict:
+    return _con_listas(mis_listas.anade, lista_id, _sueltas(request.canciones))
+
+
+@app.post("/api/live/listas/{lista_id}/quitar")
+async def quita_de_lista(lista_id: str, request: ClavesRequest) -> dict:
+    return _con_listas(mis_listas.quita, lista_id, request.claves)
+
+
+@app.post("/api/live/listas/{lista_id}/ordenar")
+async def ordena_lista(lista_id: str, request: ClavesRequest) -> dict:
+    return _con_listas(mis_listas.ordena, lista_id, request.claves)
+
+
+@app.post("/api/live/musica")
+async def a_musica(request: CancionLive) -> dict:
+    """Descarga la cancion y la deja en la app Musica, todo de una vez."""
+    # La carpeta se valida antes de bajar nada: mirar un disco externo que este
+    # dormido puede tardar, asi que fuera del event loop.
+    carpeta = await asyncio.to_thread(_carpeta_musica)
+    tags = request.tags
+    video_id = request.video_id
+    if tags:
+        tags = await asyncio.to_thread(deezer.completa, tags)
+    if not video_id:
+        try:
+            # El mismo video que suena en Live, no otro parecido.
+            hallado = await asyncio.to_thread(
+                live.encuentra, request.artista, request.titulo, request.duracion)
+        except Exception as error:
+            raise HTTPException(502, f"No pude buscarla en YouTube: {error}")
+        if not hallado:
+            raise HTTPException(404, "No he encontrado esa canción en YouTube")
+        video_id = hallado["video_id"]
+
+    ajustes = config.load_settings()
+    dest = Path(ajustes["dest"]).expanduser()
+    try:
+        dest.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise HTTPException(400, f"No puedo escribir en {dest}: {error}")
+    items = await manager.add([{
+        "url": f"https://www.youtube.com/watch?v={video_id}",
+        "video_id": video_id,
+        "title": f"{request.artista} - {request.titulo}".strip(" -"),
+        "position": 1,
+        "playlist_count": 1,
+        "tags": tags,
+        # El video de las de catalogo no se recuerda, igual que en las listas.
+        "cancion": {**request.model_dump(), "video_id": "" if request.tags else video_id},
+    }], dest, ajustes["quality"], naming.DEFAULT_TEMPLATE, musica=carpeta)
+    return {"item": items[0]}
 
 
 @app.post("/api/revelar")

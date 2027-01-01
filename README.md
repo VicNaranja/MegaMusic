@@ -19,9 +19,15 @@ Buscas una lista o un disco por su nombre, eliges qué canciones quieres y MegaM
 
 ### Modo Live
 
-El botón *Live* cambia a un reproductor a tres columnas: pulsas una canción y suena en streaming, sin guardarla en disco. Busca canciones, discos, listas o vídeos de YouTube, y lleva su propia cola con lo que ha sonado y lo que viene, que se puede reordenar. La música sigue sonando al volver a la pantalla de descargas.
+El botón *Live* cambia a un reproductor a tres columnas: pulsas una canción y suena en streaming, sin guardarla en disco. La música sigue sonando al volver a la pantalla de descargas.
 
-La cola de Live no se conserva al cerrar la app, y *Mis listas* todavía está vacía.
+- **Buscar** canciones, discos, listas o vídeos de YouTube, y también por **género, época o ambiente** («flamenco», «años 80», «para correr»): junta las listas públicas de ese tema y pone primero las canciones en las que coinciden.
+- **Mis listas**: guarda canciones en tus propias listas, ordénalas y reprodúcelas. Se guarda la referencia, no el audio.
+- **Añadir a Música** una canción (♪) o una lista entera: descarga el MP3 con sus tags y lo importa, todo de un clic. *Enviadas a Música* recuerda lo que ya has mandado, para no duplicarlo.
+- **Relacionadas**: canciones parecidas a la que suena, según el mix de YouTube. Con *Seguir con relacionadas* la cola no se acaba nunca.
+- El ancho de las columnas se cambia arrastrando los separadores, y el tamaño de la letra con Control (o Cmd) y `+`, `-` o `0`.
+
+La cola de Live no se conserva al cerrar la app.
 
 ## Capturas
 
@@ -44,6 +50,7 @@ Es un servidor local en Python (FastAPI) con una interfaz web sin frameworks (HT
 | [`resolver.py`](src/vinilo/resolver.py) | Convierte una URL de YouTube en la lista de vídeos que contiene, sin descargar nada. |
 | [`downloader.py`](src/vinilo/downloader.py) | Descarga el audio y lo pasa a MP3 con yt-dlp y ffmpeg. |
 | [`live.py`](src/vinilo/live.py) | Pasa el audio de YouTube al reproductor del modo Live, trozo a trozo. |
+| [`listas.py`](src/vinilo/listas.py) | Tus listas de Live y lo que ya has enviado a Música. |
 | [`tagger.py`](src/vinilo/tagger.py) | Escribe los tags ID3 y la carátula con mutagen. |
 | [`jobs.py`](src/vinilo/jobs.py) | La cola de descargas, una detrás de otra. |
 | [`api.py`](src/vinilo/api.py) | API HTTP y WebSocket para la interfaz. |

@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import config, naming, pipeline
+from . import config, listas, naming, pipeline
 
 PENDING, ACTIVE, DONE, ERROR, CANCELLED = "pending", "active", "done", "error", "cancelled"
 
@@ -63,6 +64,10 @@ class Item:
     tags: dict = field(default_factory=dict)
     # Ficha de catalogo cuando la fuente es Spotify; vacio si viene de YouTube.
     tags_origen: dict = field(default_factory=dict)
+    # Si va a la app Musica, la carpeta que ella vigila. None: se queda en dest.
+    musica: Path | None = None
+    en_musica: bool = False
+    cancion: dict = field(default_factory=dict)  # la ficha del modo Live
 
     def public(self) -> dict[str, Any]:
         """Lo que viaja al navegador: sin rutas internas ni objetos Path."""
@@ -75,6 +80,7 @@ class Item:
             "downloaded": self.downloaded, "size": self.size,
             "path": self.path, "error": self.error,
             "notes": list(self.notes), "tags": dict(self.tags or self.tags_origen),
+            "en_musica": self.en_musica,
         }
 
 
@@ -191,6 +197,7 @@ class Manager:
         dest: Path,
         quality: str = config.DEFAULT_QUALITY,
         template: str = naming.DEFAULT_TEMPLATE,
+        musica: Path | None = None,
     ) -> list[dict]:
         """Encola los tracks que el usuario ha elegido. Resolver es cosa aparte."""
         added: list[Item] = []
@@ -206,6 +213,8 @@ class Manager:
                 dest=Path(dest),
                 quality=quality,
                 template=template,
+                musica=musica,
+                cancion=track.get("cancion") or {},
             )
             self.items[item.id] = item
             self.order.append(item.id)
@@ -312,6 +321,24 @@ class Manager:
             finally:
                 self._pending.task_done()
 
+    async def _a_musica(self, item: Item, result: pipeline.Result) -> None:
+        """Lleva el MP3 recien bajado a la carpeta que vigila Musica.
+
+        Si no se puede (el disco de la biblioteca sin montar, por ejemplo), el
+        fichero se queda en la carpeta de descargas y se dice donde.
+        """
+        try:
+            final = naming.unique_path(item.musica / result.path.name)
+            result.path = Path(await asyncio.to_thread(
+                shutil.move, str(result.path), str(final)))
+            result.placed = True
+            item.en_musica = True
+            listas.apunta_en_musica(item.cancion)
+            result.notes.append("movido a la carpeta de Música")
+        except OSError as error:
+            result.notes.append(f"no se pudo mover a Música ({error.strerror or error}): "
+                                f"está en {result.path.parent}")
+
     async def _run(self, item: Item) -> None:
         item.status, item.stage = ACTIVE, "resolviendo"
         self.emit("update", item=item.public())
@@ -330,6 +357,9 @@ class Manager:
             self.emit("update", item=item.public())
             self.guarda()
             return
+
+        if item.musica:
+            await self._a_musica(item, result)
 
         item.status, item.stage = DONE, ""
         item.progress = 1.0
