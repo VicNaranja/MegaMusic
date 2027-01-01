@@ -243,6 +243,8 @@
     $("live-cuenta").textContent = vista.canciones ? cuantas(vista.canciones.length)
       : vista.grupos ? `${vista.grupos.length} ${vista.tipo}` : "";
     $("live-atras").hidden = !vista.desde;
+    $("live-atras").title = vista.desde ? `Volver a ${vista.desde.titulo}` : "";
+    $("live-atras").setAttribute("aria-label", $("live-atras").title);
     $("live-orden").hidden = !vista.consulta;
     $("live-orden").setAttribute("aria-pressed", porFecha);
     $("live-renombra").hidden = $("live-borra").hidden = !mia;
@@ -418,10 +420,28 @@
   }
 
   function ensena(nuevaVista, desde = null) {
+    if (vista) vista.alto = $("live-resultados").scrollTop;   // por si se vuelve
     vista = desde ? { ...nuevaVista, desde } : nuevaVista;
     pintaVista();
     $("live-resultados").scrollTop = 0;
   }
+
+  /* De vuelta a una vista de antes, por donde se iba. Una lista mia ha podido
+   * cambiar mientras tanto: se ensena como este ahora, y si ya no existe, la de
+   * mas atras. */
+  function vuelve(v) {
+    while (v?.lista && !mias.some(l => l.id === v.lista)) v = v.desde;
+    const l = v?.lista && mias.find(x => x.id === v.lista);
+    vista = l ? { ...v, titulo: l.nombre, canciones: l.canciones }
+      : v?.enviadas ? { ...v, canciones: enviadas } : v || null;
+    pintaVista();
+    $("live-resultados").scrollTop = v?.alto || 0;
+  }
+
+  /* Abrir una lista mia no pierde la busqueda: la flecha vuelve a ella. Ir de una
+   * lista a otra no apila vistas. */
+  const esMia = v => Boolean(v?.lista || v?.enviadas);
+  const deDondeVengo = () => esMia(vista) ? vista.desde : vista;
 
   async function buscaLive() {
     const texto = $("live-texto").value.trim();
@@ -477,13 +497,7 @@
     buscaLive();   // con algo ya escrito, cambiar de pestana es buscarlo ahi
   };
 
-  $("live-atras").onclick = () => {
-    const { desde } = vista;
-    // Una lista mia ha podido cambiar mientras tanto: se abre como este ahora.
-    if (desde.enviadas) return abreEnviadas();
-    if (desde.lista) return mias.some(l => l.id === desde.lista) ? abreMia(desde.lista) : ensena(null);
-    ensena(desde);
-  };
+  $("live-atras").onclick = () => { dejaDeBuscar(); vuelve(vista.desde); };
 
   $("live-resultados").onclick = async e => {
     const tema = e.target.closest("[data-tema]");
@@ -616,7 +630,8 @@
     mias = d.listas;
     if (vista?.lista) {
       const l = mias.find(x => x.id === vista.lista);
-      vista = l ? { ...vista, titulo: l.nombre, canciones: l.canciones } : null;
+      if (!l) return vuelve(vista.desde);   // borrada
+      vista = { ...vista, titulo: l.nombre, canciones: l.canciones };
       pintaVista();
     } else pintaMias();
   }
@@ -652,14 +667,14 @@
 
   function abreEnviadas() {
     dejaDeBuscar();
-    ensena({ titulo: "Enviadas a Música", enviadas: true, entera: true, canciones: enviadas });
+    ensena({ titulo: "Enviadas a Música", enviadas: true, entera: true, canciones: enviadas }, deDondeVengo());
   }
 
   function abreMia(id) {
     const l = mias.find(x => x.id === id);
     if (!l) return;
     dejaDeBuscar();
-    ensena({ titulo: l.nombre, lista: l.id, entera: true, canciones: l.canciones });
+    ensena({ titulo: l.nombre, lista: l.id, entera: true, canciones: l.canciones }, deDondeVengo());
   }
 
   $("live-mis-listas").onclick = e => {
@@ -680,7 +695,10 @@
     const lista = await creaLista(nombre, []);
     if (!lista) return;
     $("live-form-nueva").hidden = true;
-    abreMia(lista.id);
+    // Con una busqueda delante se crea para guardar cosas de ella: no se quita.
+    if (!vista || esMia(vista)) return abreMia(lista.id);
+    avisaLive(`Lista «${lista.nombre}» creada`);
+    $("live-mis-listas").querySelector(`[data-mia="${lista.id}"]`)?.scrollIntoView({ block: "nearest" });
   };
   $("live-form-nueva").onkeydown = e => {
     if (e.key === "Escape") { $("live-form-nueva").hidden = true; $("live-nueva").focus(); }
