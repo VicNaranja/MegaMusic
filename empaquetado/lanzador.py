@@ -16,6 +16,16 @@ ANCHO, ALTO = 1280, 880
 MINIMO = (940, 600)
 
 
+def _recuerda_ventana(window) -> None:
+    """Deja que macOS guarde el tamano y el sitio de la ventana, y los repone.
+
+    Antes de ensenarla, para que no se vea saltar. Lo lleva el sistema, que
+    ademas la recoloca si la pantalla donde estaba ya no esta conectada.
+    """
+    window.native.setFrameUsingName_("principal")
+    window.native.setFrameAutosaveName_("principal")
+
+
 def main() -> int:
     puerto = api.puerto_libre()
 
@@ -28,12 +38,13 @@ def main() -> int:
         print("El servidor no llego a arrancar", file=sys.stderr)
         return 1
 
-    webview.create_window(
+    ventana = webview.create_window(
         config.APP_NAME,
         f"http://127.0.0.1:{puerto}",
         width=ANCHO, height=ALTO, min_size=MINIMO,
         background_color="#0e0e11",  # evita el fogonazo blanco al abrir
     )
+    ventana.events.before_show += _recuerda_ventana
     webview.start()  # bloquea hasta que se cierra la ventana
     return 0
 
