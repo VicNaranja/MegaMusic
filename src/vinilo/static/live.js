@@ -1154,10 +1154,15 @@
 
   // -- entrar y salir ---------------------------------------------------------------------
 
+  const DESCARGAS = "#descargas";
+
   function cambia(enLive) {
     $("live").hidden = !enLive;
     document.querySelector(".app").hidden = enLive;
     document.body.classList.toggle("en-live", enLive);
+    // La app se abre en Live. La marca en la direccion es para el boton ↻ de las
+    // descargas, que recarga la pagina: sin ella acabaria aqui.
+    history.replaceState(null, "", enLive ? location.pathname : DESCARGAS);
     if (enLive) { aplicaAnchos(); $("live-texto").focus(); }
   }
   $("abrir-live").onclick = () => cambia(true);
@@ -1169,6 +1174,7 @@
     if (cola.length) alterna();
   });
 
+  cambia(location.hash !== DESCARGAS);
   pintaVolumen();
   pintaMias();
   pintaTodo();
