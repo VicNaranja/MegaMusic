@@ -81,6 +81,10 @@ input[type=search]:focus, .hoja input:focus { outline: none; border-color: var(-
 .letras > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .letras .quien { font-size: 14px; color: var(--tenue); }
 .letras .mal, .mal { font-size: 14px; color: var(--error); white-space: normal; }
+.nuevos { color: var(--acento); font-weight: 600; }
+.modo.con-nuevos::after { content: ""; display: inline-block; width: 8px; height: 8px; margin-left: .45rem; border-radius: 50%; background: var(--acento); vertical-align: middle; }
+.modo[aria-pressed=true].con-nuevos::after { background: currentColor; }
+.extras [hidden] { display: none; }
 .raya { display: block; height: 3px; margin-top: 5px; border-radius: 2px; background: var(--borde); }
 .raya[hidden], .velocidad[hidden], .mando[hidden] { display: none; }
 .raya b { display: block; height: 100%; border-radius: 2px; background: var(--acento); }

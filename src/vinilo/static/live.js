@@ -31,6 +31,7 @@
   let busqueda = 0;
   let mias = [];                  // mis listas, tal como estan en el servidor
   let enviadas = [];              // las que ya han llegado a Musica, la ultima primero
+  let programas = [];             // los podcasts que se siguen, con lo que traen nuevo
   const enMusica = new Map();     // clave -> como va su viaje a la app Musica
   const descargas = new Map();    // id en la cola de descargas -> clave
 
@@ -89,6 +90,7 @@
   /* Averigua el video y deja su audio listo en el servidor. La promesa se
    * guarda en la cancion: adelantarla y pulsarla es el mismo trabajo. */
   function prepara(c) {
+    if (c.audio) return Promise.resolve();   // un episodio ya dice de donde sale
     c.lista ??= (async () => {
       const d = await manda("/api/live/prepara", {
         video_id: c.video_id, artist: c.artista, title: c.titulo, duration: c.duracion,
@@ -114,7 +116,7 @@
     try {
       await prepara(c);
       if (mio !== turno) return;
-      audio.src = `/api/live/audio/${c.video_id}`;
+      audio.src = c.audio || `/api/live/audio/${c.video_id}`;
       ponVelocidad(audio, c, velocidad);
       await audio.play();
       if (mio !== turno) return;
@@ -262,7 +264,7 @@
                     title="${escapa(c.titulo)}${c.artista ? " · " + escapa(c.artista) : ""}">
       <span class="portada">${img(c.portada, 120)}${icono(ahora ? "volumen" : "suena")}</span>
       <span class="texto">
-        <span class="tema">${escapa(c.titulo)}</span>
+        <span class="tema">${!ahora && c.nuevo ? `<span class="nuevos">Nuevo · </span>` : ""}${escapa(c.titulo)}</span>
         <span class="quien">${escapa(c.artista)}${c.album ? " · " + escapa(c.album) : ""}${!ahora && c.subido ? " · " + hace(c.subido) : ""}${quedaDe(c)}</span>
         ${rayaDe(c)}
         ${c.error ? `<span class="mal">${escapa(c.error)}</span>` : ""}
@@ -285,7 +287,10 @@
     $("live-titulo").hidden = false;
     $("live-form-renombra").hidden = true;
     const n = vista.canciones?.length;
-    $("live-cuenta").textContent = vista.consulta || vista.escuchar ? `${n} ${n === 1 ? "vídeo" : "vídeos"}`
+    $("live-cuenta").textContent = vista.consulta ? `${n} ${n === 1 ? "vídeo" : "vídeos"}`
+      : vista.escuchar ? (n ? cuantosQuedan(n) : "")
+      : vista.programa ? cuantosEpisodios(n)
+      : vista.tipo === "podcasts" ? `${vista.grupos.length} ${vista.grupos.length === 1 ? "programa" : "programas"}`
       : vista.canciones ? cuantas(n)
       : vista.grupos ? `${vista.grupos.length} ${vista.tipo}` : "";
     const { desde } = vista;
@@ -302,6 +307,10 @@
     $("live-orden").setAttribute("aria-pressed", porFecha);
     $("live-largos").hidden = !vista.consulta;
     $("live-largos").setAttribute("aria-pressed", soloLargos);
+    $("live-sigue").hidden = !vista.programa;
+    $("live-sigue").setAttribute("aria-pressed", Boolean(vista.sigue));
+    $("live-sigue").textContent = vista.sigue ? "✓ Siguiendo" : "Seguir";
+    $("live-programas").hidden = vista.tipo !== "podcasts" || Boolean(vista.mios);
     $("live-renombra").hidden = $("live-borra").hidden = !mia;
     // Poner cincuenta resultados de una busqueda en fila no tiene sentido;
     // un disco o una lista, si.
@@ -324,10 +333,13 @@
           <span class="portada">${img(g.portada, 120)}</span>
           <span class="texto">
             <span class="tema">${escapa(g.titulo)}</span>
-            <span class="quien">${escapa(g.autor)}</span>
+            <span class="quien">${escapa(g.autor)}${nuevosDe(g)}</span>
           </span>
-          <span class="dur">${g.temas} temas</span>
-        </button></div>`).join("") || `<div class="vacio">No hay nada con ese nombre.</div>`;
+          <span class="dur">${vista.tipo === "podcasts" ? cuantosEpisodios(g.temas) : `${g.temas} temas`}</span>
+        </button></div>`).join("") || `<div class="vacio">${vista.mios
+          ? "Busca un programa por su nombre y pulsa Seguir: aquí verás cuándo saca episodios nuevos."
+          : vista.tipo === "podcasts" ? "No hay ningún programa con ese nombre. Los que solo están en Spotify no salen."
+          : "No hay nada con ese nombre."}</div>`;
       return;
     }
     const sonando = cola[actual]?.clave;
@@ -337,7 +349,7 @@
         ${fila(c, { numero: i })}
         ${mia ? "" : `<button class="redondo" data-guarda="${i}" ${c.sinVideo ? "disabled" : ""}
                 title="Guardar en una lista" aria-label="Guardar «${escapa(c.titulo)}» en una lista">${icono("guarda")}</button>`}
-        <button class="redondo musica" data-musica="${i}" data-musica-de="${escapa(c.clave)}" ${c.sinVideo ? "disabled" : ""}></button>
+        ${c.audio ? "" : `<button class="redondo musica" data-musica="${i}" data-musica-de="${escapa(c.clave)}" ${c.sinVideo ? "disabled" : ""}></button>`}
         <button class="redondo" data-anade="${i}" ${c.sinVideo ? "disabled" : ""}
                 title="Añadir al final de la cola" aria-label="Añadir «${escapa(c.titulo)}» a la cola">＋</button>
         ${mia ? `<button class="redondo" data-saca="${i}" title="Quitar de esta lista"
@@ -345,7 +357,8 @@
         ${vista.escuchar ? `<button class="redondo" data-olvida="${i}" title="Quitar de Para escuchar"
                 aria-label="Quitar «${escapa(c.titulo)}» de Para escuchar">✕</button>` : ""}
       </div>`).join("") || `<div class="vacio">${vista.escuchar
-        ? "Aquí verás los vídeos largos que dejes a medias y los que guardes para luego."
+        ? NADA_QUE_ESCUCHAR
+        : vista.programa ? "Este programa no tiene episodios que se puedan escuchar aquí."
         : mia
         ? "Esta lista está vacía. Guarda canciones en ella desde los resultados o desde la que suena."
         : "No he encontrado canciones."}</div>`;
@@ -424,7 +437,9 @@
     $("live-avance").disabled = !c || cargando || !audio.hasAttribute("src");
     $("live-guarda").disabled = $("live-musica").disabled = !c;
     $("live-musica").dataset.musicaDe = c ? c.clave : "";
-    $("live-relacionadas").disabled = !c || cargando || !c.video_id || buscandoMix;
+    $("live-musica").hidden = Boolean(c?.audio);
+    $("live-relacionadas").disabled = !c || buscandoMix || (!c.audio && (cargando || !c.video_id));
+    if (!buscandoMix) $("live-relacionadas").textContent = c?.audio ? "Episodios" : "Relacionadas";
     pintaMusica();
     pintaAvance();
 
@@ -463,6 +478,7 @@
     discos: "Busca un disco",
     listas: "Busca listas de otros («verano 2026»)",
     youtube: "Busca en YouTube o pega una URL",
+    podcasts: "Busca un programa por su nombre",
     "radio-youtube": "Una canción o un artista, y YouTube sigue",
     "radio-deezer": "Un artista, y Deezer mezcla parecidos",
   };
@@ -529,7 +545,8 @@
     const l = v?.lista && mias.find(x => x.id === v.lista);
     vista = l ? { ...v, titulo: l.nombre, canciones: l.canciones }
       : v?.enviadas ? { ...v, canciones: enviadas }
-      : v?.escuchar ? { ...v, canciones: escucha.todos() } : v || null;
+      : v?.escuchar ? { ...v, canciones: escucha.todos() }
+      : v?.mios ? { ...v, grupos: programas } : v || null;
     if (vista && !esMia(vista)) {
       modo = vista.modo;
       $("live-texto").value = vista.texto;
@@ -547,7 +564,7 @@
 
   async function buscaLive() {
     const texto = $("live-texto").value.trim();
-    if (!texto) return;
+    if (!texto) { if (modo === "podcasts") misProgramas(); return; }
     if (PARECE_URL.test(texto)) {
       const d = await pide("/api/resolve", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -590,6 +607,7 @@
   $("live-modos").onclick = e => {
     const boton = e.target.closest("[data-modo-live]");
     if (!boton) return;
+    const otraVez = modo === boton.dataset.modoLive && !esMia(vista) && vista?.modo === modo;
     modo = boton.dataset.modoLive;
     // Desde una lista mia, la pestana de la que se venia devuelve a lo que habia.
     const antes = esMia(vista) && vista.desde;
@@ -606,7 +624,54 @@
       $("live-texto").select();
       return ensena({ ...TEMAS, clave: "generos" });
     }
+    if (modo === "podcasts" && otraVez) return misProgramas();
     buscaLive();   // con algo ya escrito, cambiar de pestana es buscarlo ahi
+  };
+
+  // -- podcasts ---------------------------------------------------------------------
+
+  function recibeProgramas(d) {
+    programas = d.listas;
+    const n = programas.filter(p => p.nuevos).length;
+    const pestana = $("live-modos").querySelector(`[data-modo-live="podcasts"]`);
+    pestana.classList.toggle("con-nuevos", n > 0);
+    pestana.title = n ? "Hay episodios nuevos" : "";
+    if (vista?.mios && JSON.stringify(vista.grupos) !== JSON.stringify(programas)) {
+      vista.grupos = programas;
+      pintaVista();
+    }
+  }
+  const miraProgramas = () => fetch("/api/podcasts/mios")
+    .then(r => r.ok ? r.json() : Promise.reject()).then(recibeProgramas).catch(() => {});
+
+  /* Se ensena lo que se sabia y se pone al dia en cuanto contestan los programas. */
+  function misProgramas() {
+    dejaDeBuscar();
+    $("live-texto").value = "";
+    modo = "podcasts";
+    ensena({ ...TUS_PROGRAMAS, grupos: programas });
+    miraProgramas();
+  }
+
+  async function abrePrograma(id, desde) {
+    const d = await pide(`/api/podcasts/${id}`);
+    if (!d) return;
+    ensena({ titulo: d.titulo, clave: `programa ${id}`, modo: "podcasts", texto: desde?.modo === "podcasts" ? desde.texto : "",
+             programa: id, sigue: d.sigue, canciones: d.canciones.map(deEpisodio) }, desde);
+    if (d.sigue) miraProgramas();   // ya se han visto: que se quite el aviso
+  }
+
+  $("live-programas").onclick = misProgramas;
+  $("live-sigue").onclick = async () => {
+    const v = vista, sigue = !v.sigue;
+    $("live-sigue").disabled = true;
+    try {
+      recibeProgramas(await manda(`/api/podcasts/${v.programa}/seguir`, { sigue }));
+      v.sigue = sigue;
+      avisaLive(sigue ? `Sigues «${v.titulo}»` : `Ya no sigues «${v.titulo}»`);
+    } catch (error) { avisaLive(error.message, true); }
+    $("live-sigue").disabled = false;
+    if (vista === v) pintaVista();
   };
 
   const atras = () => { dejaDeBuscar(); vuelve(vista.desde); };
@@ -661,6 +726,7 @@
     if (abre) {
       const desde = vista;
       const grupo = vista.grupos[Number(abre.dataset.abre)];
+      if (desde.tipo === "podcasts") return abrePrograma(grupo.id, desde);
       const d = await pide(`/api/${desde.tipo}/${grupo.id}`);
       if (d) ensena({ titulo: d.titulo, modo: desde.modo, texto: desde.texto, entera: true,
                       canciones: d.canciones.map(deCatalogo) }, desde);
@@ -755,7 +821,7 @@
           <span class="portada fija">${icono("escucha")}</span>
           <span class="texto">
             <span class="tema">Para escuchar</span>
-            <span class="quien">${n ? `${n} ${n === 1 ? "vídeo" : "vídeos"}` : "Vídeos largos a medias"}</span>
+            <span class="quien">${cuantosQuedan(n)}</span>
           </span>
         </button>
       </div>` + (!enviadas.length ? "" : `
@@ -900,7 +966,7 @@
     const luego = sola && esLargo(paraGuardar[0]), yaLuego = luego && escucha.de(paraGuardar[0]);
     menu.innerHTML = `
       <div class="rueda">${luego ? `<button data-luego ${yaLuego ? "data-esta" : ""}
-          title="${yaLuego ? "Ya está: pulsa para quitarlo" : "Vídeos largos, para luego"}">
+          title="${yaLuego ? "Ya está: pulsa para quitarlo" : "Podcasts y vídeos largos, para luego"}">
           <span>Para escuchar</span><i>${yaLuego ? "✓" : escucha.todos().length}</i></button>` : ""}${mias.map(l => {
         const esta = sola && l.canciones.some(c => c.clave === sola);
         return `<button data-en="${l.id}" ${esta ? "data-esta" : ""}
@@ -1023,9 +1089,11 @@
   }
 
   $("live-todo-musica").onclick = async () => {
-    const faltan = vista.canciones.filter(c => !["hecho", "baja"].includes(enMusica.get(c.clave)?.como));
+    const deMusica = vista.canciones.filter(c => !c.audio);   // los podcasts se quedan aqui
+    if (!deMusica.length) return avisaLive("En esta lista no hay canciones que mandar a Música");
+    const faltan = deMusica.filter(c => !["hecho", "baja"].includes(enMusica.get(c.clave)?.como));
     if (!faltan.length) return avisaLive("Las canciones de esta lista ya están en Música");
-    const ya = vista.canciones.length - faltan.length;
+    const ya = deMusica.length - faltan.length;
     const minutos = Math.ceil(faltan.length * 25 / 60);
     if (!confirm(`¿Añadir ${cuantas(faltan.length)} de «${vista.titulo}» a Música?\n\n` +
                  (ya ? `${ya === 1 ? "Otra ya está" : `Otras ${ya} ya están`} y no se ${ya === 1 ? "repite" : "repiten"}. ` : "") +
@@ -1104,6 +1172,7 @@
 
   $("live-relacionadas").onclick = async () => {
     const c = cola[actual];
+    if (c.audio) return abrePrograma(programaDe(c), deDondeVengo());
     const mio = ++busqueda;   // si mientras tanto se busca otra cosa, manda esa
     buscandoMix = true;
     $("live-buscando").hidden = true;
@@ -1317,4 +1386,6 @@
       recibe(d); seguir = $("live-seguir").checked = d.seguir; anchos = d.anchos; aplicaAnchos(); ponLetra(d.letra); velocidad = d.velocidad;
     })
     .catch(() => avisaLive("No he podido leer tus listas", true));
+  miraProgramas();
+  setInterval(miraProgramas, 30 * 60 * 1000);
 })();

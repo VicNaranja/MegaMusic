@@ -25,6 +25,7 @@ La app se abre en Live, un reproductor a tres columnas: pulsas una canción y su
 - **Radios** de YouTube y de Deezer a partir de una canción o un artista. La de Deezer mezcla más artistas; la de YouTube repite más el mismo.
 - **Más recientes:** los vídeos de YouTube, del más nuevo al más viejo. Cada uno enseña cuándo se subió.
 - **Vídeos largos** (más de 20 minutos), como si fueran un podcast: recuerdan por dónde vas, también entre el Mac y el iPhone, con −15 y +30 segundos y velocidad 1×, 1,25× o 1,5×. *Para escuchar* reúne los que dejas a medias y los que guardas para luego.
+- **Podcasts**: busca un programa por su nombre, escucha cualquier episodio y sigue los que te gusten; un punto en la pestaña avisa cuando hay episodios nuevos. Suenan desde quien los publica y van a *Para escuchar* como los vídeos largos. Los exclusivos de Spotify no salen.
 - **Mis listas**: guarda canciones en tus propias listas, ordénalas y reprodúcelas. Se guarda la referencia, no el audio.
 - **Añadir a Música** una canción (♪) o una lista entera: descarga el MP3 con sus tags y lo importa, todo de un clic. *Enviadas a Música* recuerda lo que ya has mandado, para no duplicarlo.
 - **Relacionadas**: canciones parecidas a la que suena, según el mix de YouTube. Con *Seguir con relacionadas* la cola no se acaba nunca.

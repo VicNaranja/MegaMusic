@@ -54,6 +54,15 @@ const deYoutube = v => v.tags ? { ...deCatalogo(v.tags), video_id: v.video_id, s
     sinVideo: !v.duration,
   };
 
+/* Un episodio llega del servidor casi como se usa aqui. */
+const deEpisodio = e => ({ ...e, album: "", video_id: "", tags: null });
+const programaDe = c => c?.audio ? Number(c.clave.slice(1).split("-")[0]) : null;
+const cuantosEpisodios = n => `${n} ${n === 1 ? "episodio" : "episodios"}`;
+const TUS_PROGRAMAS = { titulo: "Tus programas", clave: "podcasts", tipo: "podcasts", mios: true };
+/* Debajo del nombre de un programa que se sigue. */
+const nuevosDe = g => !g.ultimo ? "" : ` · <span class="${g.nuevos ? "nuevos" : ""}">${
+  g.nuevos ? `${g.nuevos} ${g.nuevos === 1 ? "nuevo" : "nuevos"}, ${hace(g.ultimo)}` : `último ${hace(g.ultimo)}`}</span>`;
+
 /* Una radio, venga de donde venga, como una vista que se puede poner entera. */
 const deRadio = (tipo, texto, d) => ({
   titulo: `Radio de ${d.artista || `«${texto}»`}`, entera: true,
@@ -66,10 +75,11 @@ const ficha = (c, conVideo = false) => ({
   clave: c.clave, titulo: c.titulo, artista: c.artista || "", album: c.album || "",
   duracion: c.duracion ?? null, portada: c.portada || null,
   video_id: !c.tags || conVideo ? c.video_id || "" : "", tags: c.tags || null,
+  ...(c.audio ? { audio: c.audio } : {}),
 });
 
-/* Las caratulas de catalogo vienen a 1000 px; en una fila de 40 sobran. */
-const portada = (url, lado) => (url || "").replace(/\/\d+x\d+-/, `/${lado}x${lado}-`);
+/* Las caratulas de catalogo y de podcasts vienen grandes; en una fila de 40 sobra. */
+const portada = (url, lado) => (url || "").replace(/\/\d+x\d+(-|bb)/, `/${lado}x${lado}$1`);
 
 const img = (url, lado) => url
   ? `<img src="${escapa(portada(url, lado))}" alt="" loading="lazy" onerror="this.remove()">` : "";
@@ -144,10 +154,12 @@ const arrastrable = (caja, filas, { alCoger, alSoltar }) => caja.addEventListene
   addEventListener("pointercancel", suelta);
 });
 
-// -- los videos largos, que se oyen como un podcast ------------------------------
+// -- los podcasts, y los videos largos, que se oyen igual ---------------------------
 
 const LARGO = 20 * 60;
-const esLargo = c => Boolean(c) && !c.tags && (c.segundos || c.duracion || 0) > LARGO;
+const esLargo = c => Boolean(c) && (Boolean(c.audio) || (!c.tags && (c.segundos || c.duracion || 0) > LARGO));
+const cuantosQuedan = n => n ? `${n} ${n === 1 ? "pendiente" : "pendientes"}` : "Podcasts y vídeos largos";
+const NADA_QUE_ESCUCHAR = "Aquí verás los podcasts y los vídeos largos que dejes a medias, y los que guardes para luego.";
 
 const leQueda = p => {
   if (!p?.t || !p.duracion) return "";
@@ -238,6 +250,10 @@ function sigueElPunto({ audio, manda, vale, alCambiar }) {
     lleva(p);
   }
 
+  // Lo que dice el programa es aproximado, y a veces lleva anuncios de mas o de menos.
+  audio.addEventListener("durationchange", () => {
+    if (enCurso?.audio && audio.duration > 0 && isFinite(audio.duration)) enCurso.segundos = audio.duration;
+  });
   audio.addEventListener("timeupdate", () => { if (Date.now() - reloj > CADA) apunta(); });
   audio.addEventListener("pause", apunta);
   audio.addEventListener("seeked", apunta);

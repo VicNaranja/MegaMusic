@@ -58,7 +58,7 @@
 /* -- columna 2: buscar y elegir ------------------------------------------- */
 .live-busca { padding: 1rem 1rem .9rem; border-bottom: 1px solid var(--borde); }
 .live-busca .modos { flex-wrap: wrap; }
-.live-busca .modo { padding: .35rem .72rem; }
+.live-busca .modo { padding: .35rem .5rem; }
 #live-texto {
   width: 100%; padding: .7rem .9rem; font: inherit; font-size: calc(15px * var(--letra));
   color: var(--texto); background: var(--fondo);
@@ -76,7 +76,7 @@
 #live-vuelve:hover { background: rgb(255 255 255 / .05); }
 #live-cabecera h2 { flex: 1; min-width: 0; }
 #live-cabecera button { flex: none; }
-#live-orden[aria-pressed=true], #live-largos[aria-pressed=true] { color: var(--acento); border-color: var(--acento); }
+#live-orden[aria-pressed=true], #live-largos[aria-pressed=true], #live-sigue[aria-pressed=true] { color: var(--acento); border-color: var(--acento); }
 @container (max-width: 660px) { #live-cuenta { display: none; } }
 @container (max-width: 560px) {
   #live-cabecera { flex-wrap: wrap; }
@@ -94,6 +94,7 @@
   font: inherit; color: inherit; background: none; border: 0;
 }
 .pulsa:disabled { opacity: .45; cursor: default; }
+.pulsa[data-abre] { padding-right: 1rem; }
 .portada {
   position: relative; flex: none; width: 40px; height: 40px;
   border-radius: 5px; overflow: hidden; background: var(--panel-alto);
@@ -113,6 +114,13 @@
 .texto .mal { font-size: calc(12px * var(--letra)); color: var(--error); white-space: normal; }
 .pulsa .dur { font-size: calc(12px * var(--letra)); color: var(--tenue); font-variant-numeric: tabular-nums; }
 .suena-ahora .tema { color: var(--acento); font-weight: 600; }
+.nuevos { color: var(--acento); font-weight: 600; }
+/* En la esquina y no al lado: asi la fila de pestanas no crece. */
+.modo.con-nuevos { position: relative; }
+.modo.con-nuevos::after {
+  content: ""; position: absolute; top: -1px; right: 2px; width: 9px; height: 9px;
+  border-radius: 50%; background: var(--acento); border: 2px solid var(--panel);
+}
 .texto .raya { height: 3px; margin-top: 4px; border-radius: 2px; background: var(--borde); }
 .texto .raya[hidden] { display: none; }
 .raya b { display: block; height: 100%; border-radius: 2px; background: var(--acento); }
@@ -270,7 +278,6 @@
 
 @media (max-width: 66rem) {
   .live { --hueco: .7rem; grid-template-columns: var(--izq, 180px) minmax(0, 1fr) var(--der, 270px); }
-  .live-busca .modo { padding: .35rem .65rem; }
   .volumen input { max-width: 60px; }
 }
 @media (prefers-reduced-motion: reduce) {

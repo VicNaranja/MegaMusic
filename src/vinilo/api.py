@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from concurrent.futures import ThreadPoolExecutor
 
-from . import buscador, config, deezer, escuchar, listas as mis_listas, live, movil, naming, spotify, tagger
+from . import buscador, config, deezer, escuchar, listas as mis_listas, live, movil, naming, podcasts, spotify, tagger
 from .jobs import Manager
 from .resolver import resolve as resolve_url
 
@@ -77,6 +77,9 @@ class CancionLive(BaseModel):
     video_id: str = ""
     # La ficha de catalogo; no la hay si la cancion salio de buscar en YouTube.
     tags: dict | None = None
+    # Solo los episodios de podcast: de donde sale. Se lo pide el reproductor
+    # a quien lo publica; este servidor nunca abre esa direccion.
+    audio: str = ""
 
 
 class ListaRequest(BaseModel):
@@ -86,6 +89,10 @@ class ListaRequest(BaseModel):
 
 class CancionesRequest(BaseModel):
     canciones: list[CancionLive]
+
+
+class SeguirRequest(BaseModel):
+    sigue: bool
 
 
 class ClavesRequest(BaseModel):
@@ -337,6 +344,57 @@ async def radio_deezer(q: str) -> dict:
     except Exception as error:
         raise HTTPException(502, f"No pude poner la radio de Deezer: {error}")
     return {"artista": artista, "canciones": canciones}
+
+
+@app.get("/api/podcasts")
+async def busca_podcasts(q: str) -> dict:
+    """Programas del directorio, por nombre."""
+    try:
+        return {"listas": await asyncio.to_thread(podcasts.busca, q)}
+    except Exception as error:
+        raise HTTPException(502, f"No pude buscar podcasts: {error}")
+
+
+@app.get("/api/podcasts/mios")
+async def mis_podcasts() -> dict:
+    """Los que se siguen, y cuantos episodios nuevos tiene cada uno."""
+    return {"listas": await asyncio.to_thread(podcasts.mios)}
+
+
+async def _episodios(programa_id: int) -> tuple[dict, list[dict]]:
+    try:
+        return await asyncio.to_thread(podcasts.episodios, programa_id)
+    except podcasts.NoEsta as error:
+        raise HTTPException(404, str(error))
+    except Exception as error:
+        raise HTTPException(502, f"No pude leer los episodios: {error}")
+
+
+@app.get("/api/podcasts/{programa_id}")
+async def episodios(programa_id: int) -> dict:
+    """Los episodios de un programa. Si se sigue, desde ahora cuentan como vistos."""
+    programa, suyos = await _episodios(programa_id)
+    seguido = next((p for p in podcasts.seguidos() if p["id"] == programa_id), None)
+    if seguido:
+        try:
+            podcasts.visto(programa_id, podcasts.ultimo(suyos))
+        except OSError:
+            pass   # seguiran saliendo como nuevos, y nada mas
+    return {"titulo": programa["titulo"], "sigue": bool(seguido), "canciones": [
+        {**e, "nuevo": bool(seguido) and (e["subido"] or 0) > seguido["visto"]} for e in suyos]}
+
+
+@app.post("/api/podcasts/{programa_id}/seguir")
+async def sigue_podcast(programa_id: int, request: SeguirRequest) -> dict:
+    try:
+        if request.sigue:
+            programa, suyos = await _episodios(programa_id)
+            podcasts.sigue(programa, podcasts.ultimo(suyos))
+        else:
+            podcasts.deja(programa_id)
+    except OSError as error:
+        raise HTTPException(500, f"No he podido guardarlo: {error}")
+    return await mis_podcasts()
 
 
 @app.get("/api/canciones")
@@ -736,6 +794,8 @@ async def ordena_lista(lista_id: str, request: ClavesRequest) -> dict:
 @app.post("/api/live/musica")
 async def a_musica(request: CancionLive) -> dict:
     """Descarga la cancion y la deja en la app Musica, todo de una vez."""
+    if request.audio:   # se buscaria en YouTube y llegaria cualquier cosa
+        raise HTTPException(400, "Los episodios de podcast no se mandan a Música")
     # La carpeta se valida antes de bajar nada: mirar un disco externo que este
     # dormido puede tardar, asi que fuera del event loop.
     carpeta = await asyncio.to_thread(_carpeta_musica)
