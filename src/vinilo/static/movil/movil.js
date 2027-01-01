@@ -32,7 +32,7 @@
     }
     const d = await r.json().catch(() => ({}));
     if (r.status === 401) {
-      corte("Este móvil ya no está conectado. En el Mac, pulsa «Conectar móvil» y escanea otra vez el QR.");
+      corte("Este móvil ya no está conectado. En el Mac, entra en los Ajustes de MegaMusic y escanea otra vez el QR.");
       throw Object.assign(new Error("Este móvil ya no está conectado"), { sinMac: true });
     }
     corte("");

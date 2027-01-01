@@ -100,7 +100,10 @@
   <aside class="tarjeta">
     <div class="live-marca">
       <h1 class="logo">Mega<span>Music</span></h1>
-      <button class="secundario" id="cerrar-live">← Descargas</button>
+      <div class="live-ir">
+        <button class="secundario" id="cerrar-live">← Descargas</button>
+        <button class="redondo" id="abrir-ajustes" title="Ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg></button>
+      </div>
     </div>
     <header>
       <h2>Mis listas</h2>
@@ -110,9 +113,6 @@
       <input id="live-nombre-nueva" placeholder="Nombre de la lista" aria-label="Nombre de la lista nueva" maxlength="80" autocomplete="off">
     </form>
     <div class="rueda" id="live-mis-listas"></div>
-    <div class="live-pie">
-      <button class="secundario" id="conectar-movil">Conectar móvil</button>
-    </div>
   </aside>
 
   <main class="tarjeta">
@@ -203,9 +203,10 @@
   <audio id="live-audio" preload="auto"></audio>
   <dialog class="conectar" id="conectar" aria-labelledby="conectar-titulo">
     <header>
-      <h2 id="conectar-titulo">Conectar móvil</h2>
+      <h2 id="conectar-titulo">Ajustes</h2>
       <button class="redondo" id="conectar-cierra" title="Cerrar" aria-label="Cerrar">✕</button>
     </header>
+    <h3>Conectar móvil</h3>
     <div id="conectar-cuerpo" aria-live="polite"></div>
   </dialog>
 </div>

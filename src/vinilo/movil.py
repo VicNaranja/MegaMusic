@@ -193,7 +193,7 @@ def _crea_app() -> FastAPI:
     @app.get("/")
     async def nadie() -> HTMLResponse:
         return _pagina("Falta conectar este móvil",
-                       "<p>En el Mac, abre MegaMusic, pulsa «Conectar móvil» y escanea el QR.</p>", 401)
+                       "<p>En el Mac, abre MegaMusic, entra en Ajustes (el engranaje) y escanea el QR.</p>", 401)
 
     # Ver la pagina no gasta el codigo; pulsar el boton, si. Asi una vista previa
     # del enlace no deja fuera al movil de verdad.
@@ -217,7 +217,7 @@ def _crea_app() -> FastAPI:
     async def inicio(llave: str) -> Response:
         if not _quien(llave):
             return _pagina("Este móvil ya no está conectado",
-                           "<p>En el Mac, pulsa «Conectar móvil» y escanea otra vez el QR.</p>", 401)
+                           "<p>En el Mac, entra en los Ajustes de MegaMusic y escanea otra vez el QR.</p>", 401)
         return FileResponse(STATIC / "movil" / "index.html", headers={"Cache-Control": "no-cache"})
 
     casa = APIRouter(prefix="/d/{llave}", dependencies=[Depends(_con_llave)])

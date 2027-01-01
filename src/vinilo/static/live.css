@@ -51,6 +51,8 @@
 /* -- columna 1: mis listas ------------------------------------------------ */
 .live-marca { padding: 1.1rem 1rem .9rem; border-bottom: 1px solid var(--borde); }
 .live-marca .logo { font-size: clamp(1rem, 9.5cqw, 1.9rem); margin: 0 0 .9rem; }
+.live-ir { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.live-ir .redondo { margin: 0 -.3rem 0 0; }
 .live .vacio { padding: 2rem 1.2rem; font-size: calc(13px * var(--letra)); }
 
 /* -- columna 2: buscar y elegir ------------------------------------------- */
@@ -260,8 +262,7 @@
 }
 
 /* -- conectar el movil ------------------------------------------------------- */
-.live-pie { padding: .8rem 1rem; border-top: 1px solid var(--borde); }
-.live-pie button { width: 100%; }
+.conectar > h3 { margin: 0; padding: 1rem 1.2rem 0; font-size: calc(14px * var(--letra)); }
 .conectar {
   width: min(25rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); padding: 0;
   color: var(--texto); background: var(--panel); border: 1px solid var(--borde); border-radius: 12px;
@@ -271,7 +272,7 @@
 .conectar header { display: flex; align-items: center; padding: .9rem .6rem .9rem 1.2rem; border-bottom: 1px solid var(--borde); }
 .conectar h2 { flex: 1; margin: 0; font-size: calc(16px * var(--letra)); }
 .conectar header .redondo { margin: 0; }
-#conectar-cuerpo { padding: 1.1rem 1.2rem; }
+#conectar-cuerpo { padding: .5rem 1.2rem 1.1rem; }
 #conectar-cuerpo > :first-child { margin-top: 0; }
 #conectar-cuerpo p { margin: 0 0 .9rem; }
 #conectar-cuerpo .quien { font-size: calc(13px * var(--letra)); color: var(--tenue); }

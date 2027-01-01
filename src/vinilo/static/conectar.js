@@ -1,4 +1,4 @@
-// El panel «Conectar movil»: enciende el acceso desde la wifi y ensena el QR.
+// Los ajustes de Live. De momento, conectar el movil: enciende el acceso desde la wifi y ensena el QR.
 (() => {
   const dialogo = $("conectar"), cuerpo = $("conectar-cuerpo");
   let estado = null;
@@ -77,7 +77,7 @@
     pinta();
   }
 
-  $("conectar-movil").onclick = () => {
+  $("abrir-ajustes").onclick = () => {
     codigo = null; porIp = false; estado = null;
     pinta();
     dialogo.showModal();

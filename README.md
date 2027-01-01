@@ -31,7 +31,7 @@ La cola de Live no se conserva al cerrar la app.
 
 ### En el iPhone, por la wifi de casa
 
-*Conectar móvil*, abajo a la izquierda, enseña un QR. Al escanearlo, el iPhone abre una versión de Live hecha para el móvil, que se puede añadir a la pantalla de inicio como una app más. No hace falta la App Store ni licencia de desarrollador.
+En los Ajustes (el engranaje de arriba a la izquierda), *Conectar móvil* enseña un QR. Al escanearlo, el iPhone abre una versión de Live hecha para el móvil, que se puede añadir a la pantalla de inicio como una app más. No hace falta la App Store ni licencia de desarrollador.
 
 - El Mac hace de servidor: tiene que estar encendido, con MegaMusic abierta y en la misma wifi. Mientras el móvil escucha, no se duerme solo.
 - Las listas son las mismas en los dos sitios, y *A Música* la deja en la biblioteca del Mac.
