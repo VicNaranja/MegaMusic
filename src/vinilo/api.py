@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from concurrent.futures import ThreadPoolExecutor
 
-from . import buscador, config, deezer, listas as mis_listas, live, naming, spotify, tagger
+from . import buscador, config, deezer, listas as mis_listas, live, movil, naming, spotify, tagger
 from .jobs import Manager
 from .resolver import resolve as resolve_url
 
@@ -36,9 +36,11 @@ manager = Manager()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await manager.start()
+    await movil.al_abrir()
     try:
         yield
     finally:
+        await movil.apaga()
         await manager.stop()
 
 
@@ -621,6 +623,7 @@ def _con_listas(hace, *datos) -> dict:
         raise HTTPException(400, str(error))
     except OSError as error:
         raise HTTPException(500, f"No he podido guardar la lista: {error}")
+    manager.emit("listas")  # si el cambio viene del movil, que se vea en el Mac
     return {"listas": mis_listas.todas(), "resultado": resultado}
 
 
@@ -631,7 +634,7 @@ def _sueltas(canciones: list[CancionLive]) -> list[dict]:
 @app.get("/api/live/listas")
 async def lee_listas() -> dict:
     ajustes = config.load_settings()
-    return {**_con_listas(lambda: None), "seguir": ajustes.get("seguir") is True,
+    return {"listas": mis_listas.todas(), "seguir": ajustes.get("seguir") is True,
             "anchos": ajustes.get("anchos") or {}, "letra": ajustes.get("letra") or 1,
             "en_musica": mis_listas.en_musica()}
 
@@ -769,6 +772,7 @@ async def index() -> FileResponse:
     return FileResponse(STATIC / "index.html")
 
 
+app.include_router(movil.control)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 

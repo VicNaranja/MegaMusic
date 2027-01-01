@@ -1,0 +1,702 @@
+// Live en el movil. Las direcciones son relativas: cuelgan de /d/<llave>/.
+(() => {
+  const audio = $("audio");
+  const FALLOS_SEGUIDOS = 3;   // tantas seguidas no son cosa de la cancion
+
+  // Una sola lista: antes de `actual`, lo que ha sonado; despues, lo que viene.
+  let cola = [], actual = -1;
+  let acabada = false, cargando = false;
+  let turno = 0;               // cambia con cada cancion; lo que llega tarde se ignora
+  let fallos = 0, siguienteId = 1;
+  let arrastrando = false;
+  let alargando = null;
+  let seguir = false;
+  let desdeDonde = 0;          // segundo por el que seguir al cargar
+
+  let pagina = "buscar", modo = "canciones", busqueda = 0;
+  const vistas = { buscar: null, mias: null };   // `vista.desde` es a donde se vuelve
+  let mias = [], enviadas = [], leidas = false;
+  const enMusica = new Map();  // clave -> como va su viaje a la app Musica del Mac
+
+  // -- hablar con el Mac -----------------------------------------------------
+
+  async function pide(url, datos) {
+    let r;
+    try {
+      r = await fetch(url, datos === undefined ? {} : {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos),
+      });
+    } catch {
+      corte("No llego a tu Mac. Comprueba que está encendido, con MegaMusic abierta, y que el móvil está en la wifi de casa.");
+      throw Object.assign(new Error("No llego a tu Mac"), { sinMac: true });
+    }
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 401) {
+      corte("Este móvil ya no está conectado. En el Mac, pulsa «Conectar móvil» y escanea otra vez el QR.");
+      throw Object.assign(new Error("Este móvil ya no está conectado"), { sinMac: true });
+    }
+    corte("");
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "No se ha podido hacer");
+    return d;
+  }
+
+  function corte(texto) { $("corte").textContent = texto; $("corte").hidden = !texto; }
+
+  let relojAviso = 0;
+  function avisa(texto, mal = false) {
+    const caja = $("aviso");
+    // Un dialogo abierto tapa todo lo que no este dentro de el.
+    (document.querySelector("dialog[open]") || document.body).append(caja);
+    caja.textContent = texto;
+    caja.classList.toggle("fallo", mal);
+    caja.hidden = false;
+    clearTimeout(relojAviso);
+    relojAviso = setTimeout(() => { caja.hidden = true; }, mal ? 7000 : 3000);
+  }
+
+  // -- reproducir --------------------------------------------------------------
+
+  /* Averigua el video y deja su audio listo en el Mac. */
+  function prepara(c) {
+    c.lista ??= pide("api/live/prepara", {
+      video_id: c.video_id, artist: c.artista, title: c.titulo, duration: c.duracion,
+    }).then(d => { c.video_id = d.video_id; c.segundos = d.duration || c.duracion; })
+      .catch(error => { c.lista = null; throw error; });
+    return c.lista;
+  }
+
+  const fuente = c => c.video_id ? `api/live/audio/${c.video_id}`
+    : "api/live/suena?" + new URLSearchParams({
+      artist: c.artista, title: c.titulo, ...(c.duracion ? { duration: c.duracion } : {}) });
+
+  /* iOS solo deja sonar si play() va en el mismo instante del toque, o pegado al
+   * final de la cancion anterior con la pantalla bloqueada. Por eso aqui no se
+   * espera a nada antes de llamarlo: si falta saber el video, lo busca el Mac. */
+  function suena(indice, desde = 0) {
+    const c = cola[indice];
+    if (!c) return;
+    const mio = ++turno;
+    actual = indice;
+    acabada = false;
+    cargando = true;
+    desdeDonde = desde;
+    c.error = "";
+    audio.src = fuente(c);
+    const sonando = audio.play();
+    pintaTodo();
+    const lista = prepara(c);
+    lista.catch(() => {});
+    sonando.then(() => {
+      if (mio !== turno) return;
+      cargando = false;
+      fallos = 0;
+      pintaTodo();
+      lista.then(() => { if (mio === turno) { pintaReproductor(); adelanta(); } }, () => {});
+    }, async error => {
+      if (mio !== turno) return;
+      // No es un fallo de la cancion: la han pausado, o iOS pide que se toque.
+      if (error.name === "AbortError" || error.name === "NotAllowedError") { cargando = false; return pintaTodo(); }
+      const porque = await lista.then(() => new Error("No se ha podido reproducir"), e => e);
+      if (mio === turno) falla(c, porque);
+    });
+  }
+
+  function falla(c, error) {
+    cargando = false;
+    c.error = error.message;
+    audio.removeAttribute("src");
+    audio.load();
+    // Sin Mac fallarian todas: no tiene sentido ir saltando.
+    if (!error.sinMac && ++fallos < FALLOS_SEGUIDOS && actual + 1 < cola.length) return suena(actual + 1);
+    fallos = 0;
+    avisa(`«${c.titulo}»: ${error.message}`, true);
+    pintaTodo();
+  }
+
+  function adelanta() {
+    if (audio.paused) return;
+    const c = cola[actual + 1];
+    if (c) prepara(c).catch(() => {});
+    else if (seguir) alarga();
+  }
+
+  const relacionadas = async c => {
+    await prepara(c);
+    return (await pide(`api/live/relacionadas/${c.video_id}`)).videos.map(deYoutube);
+  };
+
+  function alarga() {
+    const c = cola[actual];
+    if (!c) return Promise.resolve();
+    alargando ??= relacionadas(c).then(todas => { if (seguir) anade(sinRepetir(todas, cola)); })
+      .catch(() => {}).finally(() => { alargando = null; });
+    return alargando;
+  }
+
+  function siguiente() {
+    if (actual + 1 < cola.length) return suena(actual + 1);
+    acabada = true;
+    audio.pause();
+    pintaTodo();
+    if (seguir) alarga().then(() => { if (acabada && actual + 1 < cola.length) suena(actual + 1); });
+  }
+
+  function previa() {
+    if (audio.currentTime > 3 || actual <= 0) { audio.currentTime = 0; return; }
+    suena(actual - 1);
+  }
+
+  function toca() {
+    if (actual < 0) return suena(0);
+    if (acabada) return suena(actual + 1 < cola.length ? actual + 1 : actual);
+    if (!audio.hasAttribute("src") || audio.error) return suena(actual, desdeDonde);
+    audio.play().catch(() => {});
+  }
+  const alterna = () => { if (!cola.length) return; audio.paused || acabada ? toca() : audio.pause(); };
+
+  const largo = () => cola[actual]?.segundos || cola[actual]?.duracion || audio.duration || 0;
+
+  audio.addEventListener("loadedmetadata", () => {
+    if (desdeDonde) { audio.currentTime = desdeDonde; desdeDonde = 0; }
+  });
+  audio.addEventListener("ended", siguiente);
+  audio.addEventListener("play", () => pintaReproductor());
+  audio.addEventListener("pause", () => { pintaReproductor(); recuerda(); });
+  audio.addEventListener("seeked", () => { pintaAvance(); situa(); });
+  audio.addEventListener("timeupdate", () => pintaAvance());
+  audio.addEventListener("error", () => {
+    const c = cola[actual];
+    if (cargando || !audio.hasAttribute("src") || !c) return;   // de eso se ocupa suena()
+    const t = audio.currentTime;
+    // La wifi tiene baches: se retoma una vez por donde iba antes de rendirse.
+    if (c.corte === undefined || t > c.corte + 20) { c.corte = t; return suena(actual, t); }
+    falla(c, new Error("Se ha cortado la reproducción"));
+  });
+
+  if ("mediaSession" in navigator) {
+    const mandos = { play: toca, pause: () => audio.pause(), previoustrack: previa, nexttrack: siguiente,
+                     seekto: d => { audio.currentTime = d.seekTime; } };
+    for (const [accion, hace] of Object.entries(mandos)) {
+      try { navigator.mediaSession.setActionHandler(accion, hace); } catch { /* no la conoce */ }
+    }
+  }
+
+  function situa() {
+    const total = largo();
+    if (!total || !navigator.mediaSession?.setPositionState) return;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration: total, position: Math.min(audio.currentTime, total), playbackRate: 1 });
+    } catch { /* datos a medio cargar */ }
+  }
+
+  // -- la cola -------------------------------------------------------------------
+
+  const nueva = c => ({ ...c, id: siguienteId++, lista: null, error: "", corte: undefined });
+  const buenas = canciones => canciones.filter(c => !c.sinVideo).map(nueva);
+
+  function ponYa(canciones) {
+    const entran = buenas(canciones);
+    if (!entran.length) return;
+    cola.splice(actual + 1, 0, ...entran);
+    suena(actual + 1);
+  }
+  function anade(canciones) { cola.push(...buenas(canciones)); pintaTodo(); adelanta(); }
+  function aContinuacion(c) { cola.splice(actual + 1, 0, ...buenas([c])); pintaTodo(); adelanta(); }
+
+  function quita(id) {
+    const i = cola.findIndex(c => c.id === id);
+    if (i < 0) return;
+    const eraEsta = i === actual, sonaba = !audio.paused;
+    cola.splice(i, 1);
+    if (eraEsta) {
+      if (i < cola.length && sonaba) return suena(i);
+      para();
+      actual = Math.min(i, cola.length - 1);
+      acabada = i >= cola.length && actual >= 0;
+    } else if (i < actual) actual--;
+    pintaTodo();
+    adelanta();
+  }
+
+  function para() { turno++; cargando = false; desdeDonde = 0; audio.pause(); audio.removeAttribute("src"); audio.load(); }
+
+  $("vaciar").onclick = () => {
+    const c = cola[actual], viva = c && !acabada && !c.error;
+    cola = viva ? [c] : [];
+    actual = viva ? 0 : -1;
+    acabada = false;
+    if (!viva) para();
+    pintaTodo();
+  };
+
+  // iOS cierra las webs cuando le hace falta memoria: al volver, la cola sigue aqui.
+  const CAJON = "megamusic-cola";
+  function recuerda() {
+    try {
+      const t = acabada ? 0 : audio.hasAttribute("src") ? audio.currentTime : desdeDonde;
+      localStorage.setItem(CAJON, JSON.stringify({ cola: cola.map(c => ficha(c)), actual, acabada, seguir, t }));
+    } catch { /* sin sitio: se pierde la cola al cerrar y nada mas */ }
+  }
+  function recupera() {
+    try {
+      const g = JSON.parse(localStorage.getItem(CAJON));
+      if (!g) return;
+      cola = g.cola.map(nueva);
+      actual = Math.min(g.actual, cola.length - 1);
+      ({ acabada, seguir } = g);
+      desdeDonde = g.t || 0;
+    } catch { cola = []; actual = -1; }
+  }
+
+  // -- pintar ----------------------------------------------------------------------
+
+  function fila(c, { dato, extra = "", clase = "", antes = "" }) {
+    const ya = enMusica.get(c.clave)?.como === "hecho" ? "<b>✓</b> " : "";
+    return `<div class="fila ${clase}" data-clave="${escapa(c.clave)}" ${c.id ? `data-id="${c.id}"` : ""}>${antes}
+      <button class="pulsa" ${dato} ${c.sinVideo ? "disabled" : ""}>
+        <span class="portada">${img(c.portada, 120)}</span>
+        <span class="letras">
+          <span class="tema">${escapa(c.titulo)}</span>
+          <span class="quien">${ya}${escapa(c.artista)}${c.sinVideo ? " · no disponible" : c.duracion ? " · " + duracion(c.duracion) : ""}</span>
+          ${c.error ? `<span class="mal">${escapa(c.error)}</span>` : ""}
+        </span>
+      </button>${extra}</div>`;
+  }
+
+  const cabeza = (v, extra = "") => `<header class="cabeza">
+    ${v.desde !== undefined ? `<button class="mando" data-atras aria-label="Volver"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4-4.6-4.6z"/></svg></button>` : ""}
+    <h2>${escapa(v.titulo)}</h2>${extra}</header>`;
+
+  function pintaVista(cual) {
+    const caja = $(`ver-${cual}`), v = vistas[cual];
+    if (!v) {
+      caja.innerHTML = cual === "mias" ? portadaMias()
+        : `<div class="vacio">Busca una canción y tócala: suena desde tu Mac.</div>`;
+      return;
+    }
+    if (v.temas) {
+      caja.innerHTML = v.temas.map(([titulo, nombres]) => `<h3 class="tramo">${titulo}</h3><div class="temas">${
+        nombres.map(n => `<button class="modo" data-tema="${escapa(n)}">${escapa(n)}</button>`).join("")}</div>`).join("");
+      return;
+    }
+    if (v.grupos) {
+      caja.innerHTML = cabeza(v) + (v.grupos.map((g, i) => `
+        <div class="fila"><button class="pulsa" data-abre="${i}">
+          <span class="portada">${img(g.portada, 120)}</span>
+          <span class="letras"><span class="tema">${escapa(g.titulo)}</span>
+            <span class="quien">${escapa(g.autor)} · ${g.temas} temas</span></span>
+        </button></div>`).join("") || `<div class="vacio">No hay nada con ese nombre.</div>`);
+      return;
+    }
+    const sonando = cola[actual]?.clave;
+    const mas = v.lista ? `<button class="mando" data-opciones aria-label="Opciones de la lista">⋯</button>` : "";
+    caja.innerHTML = cabeza(v, mas) +
+      (v.entera && v.canciones.length ? `<p class="cuenta">${cuantas(v.canciones.length)}</p>
+        <div class="acciones"><button class="principal" data-todo>Reproducir</button>
+        <button class="secundario" data-todo-cola>A la cola</button></div>` : "") +
+      (v.canciones.map((c, i) => fila(c, {
+        dato: `data-suena="${i}"`, clase: c.clave === sonando ? "suena-ahora" : "",
+        extra: `<button class="mando" data-mas="${i}" ${c.sinVideo ? "disabled" : ""} aria-label="Opciones de «${escapa(c.titulo)}»">⋯</button>`,
+      })).join("") || `<div class="vacio">${v.lista
+        ? "Esta lista está vacía. Guarda canciones en ella con el botón ⋯." : "No he encontrado canciones."}</div>`);
+  }
+
+  function portadaMias() {
+    const entrada = (dato, portada, titulo, n) => `<div class="fila"><button class="pulsa" ${dato}>
+      <span class="portada">${portada}</span>
+      <span class="letras"><span class="tema">${escapa(titulo)}</span><span class="quien">${cuantas(n)}</span></span></button></div>`;
+    return `<header class="cabeza"><h1>Mis listas</h1><button class="secundario" data-nueva>Nueva</button></header>` +
+      (enviadas.length ? entrada("data-enviadas", icono("musica"), "Enviadas a Música", enviadas.length) : "") +
+      (mias.map(l => entrada(`data-mia="${l.id}"`, img(l.canciones.find(c => c.portada)?.portada, 120), l.nombre, l.canciones.length)).join("") ||
+        (leidas ? `<div class="vacio">Todavía no tienes ninguna. Las que crees aquí también salen en el Mac.</div>` : ""));
+  }
+
+  function pintaCola() {
+    if (arrastrando) return;
+    $("vaciar").hidden = !cola.length;
+    const trozo = (titulo, clase, desde, hasta) => desde >= hasta ? "" : `<h3 class="tramo">${titulo}</h3><div>` +
+      cola.slice(desde, hasta).map((c, k) => fila(c, {
+        dato: `data-salta="${desde + k}"`, clase,
+        antes: clase === "venidera" ? `<button class="asa" data-asa aria-label="Arrastra para mover «${escapa(c.titulo)}»">⠿</button>` : "",
+        extra: `<button class="mando" data-quita="${c.id}" aria-label="Quitar «${escapa(c.titulo)}» de la cola">✕</button>`,
+      })).join("") + "</div>";
+    const corte = acabada ? cola.length : Math.max(actual, 0);
+    $("ver-cola").innerHTML = !cola.length
+      ? `<div class="vacio">Lo que toques sonará aquí, con lo anterior y lo siguiente.</div>`
+      : trozo("Ha sonado", "pasada", 0, acabada ? actual + 1 : corte) +
+        (actual >= 0 && !acabada ? trozo(cola[actual].error ? "No ha sonado" : "Sonando", "suena-ahora", actual, actual + 1) : "") +
+        trozo("A continuación", "venidera", actual + 1, cola.length);
+  }
+
+  let pintada = null;   // para no volver a cargar la caratula en cada cambio
+  function pintaReproductor() {
+    const c = cola[actual], sonando = Boolean(c) && !audio.paused && !acabada;
+    $("mini").hidden = !c;
+    if (!c && $("grande").open) $("grande").close();
+    document.body.classList.toggle("cargando", cargando);
+    if (pintada !== c?.portada) {
+      $("mini-portada").innerHTML = img(c?.portada, 120);
+      $("portada").innerHTML = img(c?.portada, 1000);
+      pintada = c?.portada;
+    }
+    $("mini-tema").textContent = $("tema").textContent = c?.titulo || "";
+    $("mini-quien").textContent = c?.error || c?.artista || "";
+    $("quien").textContent = c ? c.artista + (c.album ? ` · ${c.album}` : "") : "";
+    $("mal").textContent = c?.error || "";
+    for (const id of ["mini-play", "play"]) {
+      const debe = sonando ? "pausa" : "suena";
+      if ($(id).dataset.icono !== debe) { $(id).innerHTML = icono(debe); $(id).dataset.icono = debe; }
+      $(id).setAttribute("aria-label", sonando ? "Pausar" : "Reproducir");
+    }
+    $("next").disabled = $("mini-next").disabled = actual + 1 >= cola.length;
+    $("musica").textContent = c ? textoMusica(c.clave, true) : "";
+    pintaAvance();
+    if (c && "mediaSession" in navigator) {
+      const m = navigator.mediaSession;
+      m.playbackState = sonando ? "playing" : "paused";
+      if (m.metadata?.title !== c.titulo || m.metadata?.artist !== c.artista) {
+        m.metadata = new MediaMetadata({ title: c.titulo, artist: c.artista, album: c.album || "",
+          artwork: c.portada ? [{ src: portada(c.portada, 500), sizes: "500x500" }] : [] });
+      }
+      situa();
+    }
+  }
+
+  let moviendo = false;
+  function pintaAvance() {
+    const total = largo();
+    const t = cargando ? desdeDonde : Math.min(audio.hasAttribute("src") ? audio.currentTime : desdeDonde, total);
+    const p = total ? t / total * 100 : 0;
+    $("mini-avance").style.width = `${p}%`;
+    $("total").textContent = total ? duracion(total) : "";
+    if (moviendo) return;
+    $("avance").max = total || 1;
+    $("avance").value = t;
+    $("avance").style.setProperty("--p", `${p}%`);
+    $("ahora").textContent = total ? duracion(t) : "";
+  }
+
+  function marca() {
+    const sonando = cola[actual]?.clave;
+    document.querySelectorAll("#ver-buscar .fila, #ver-mias .fila").forEach(f =>
+      f.classList.toggle("suena-ahora", Boolean(sonando) && f.dataset.clave === sonando));
+  }
+
+  function pintaTodo() { pintaCola(); pintaReproductor(); marca(); recuerda(); }
+
+  // -- moverse ---------------------------------------------------------------------------
+
+  function ve(a) {
+    // Tocar la pestana en la que ya se esta lleva a su principio.
+    if (a === pagina && a === "mias" && vistas.mias) { vistas.mias = null; pintaVista("mias"); }
+    pagina = a;
+    for (const p of ["buscar", "mias", "cola"]) $(`pag-${p}`).hidden = p !== a;
+    document.querySelectorAll("#pestanas button").forEach(b =>
+      b.dataset.pag === a ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+    if (a === "mias") lee();
+    if (a === "cola") {
+      const caja = $("ver-cola"), f = caja.querySelector(".suena-ahora");
+      if (f) caja.scrollTop += f.getBoundingClientRect().top - caja.getBoundingClientRect().top - 110;
+    }
+  }
+  $("pestanas").onclick = e => { const b = e.target.closest("button"); if (b) ve(b.dataset.pag); };
+
+  function ensena(cual, v) { vistas[cual] = v; pintaVista(cual); $(`ver-${cual}`).scrollTop = 0; }
+
+  async function carga(tarea) {
+    const mio = ++busqueda;
+    $("ver-buscar").innerHTML = `<div class="espera" role="status" aria-label="Buscando"></div>`;
+    try {
+      const v = await tarea();
+      if (mio === busqueda) ensena("buscar", v);
+    } catch (error) {
+      if (mio !== busqueda) return;
+      pintaVista("buscar");   // lo que habia antes
+      avisa(error.message, true);
+    }
+  }
+
+  function busca() {
+    const texto = $("texto").value.trim(), tipo = modo;
+    if (!texto) return;
+    if (PARECE_URL.test(texto)) return avisa("Los enlaces se pegan en el Mac. Aquí, busca por nombre.", true);
+    $("texto").blur();   // esconde el teclado
+    carga(async () => {
+      const d = await pide(`api/${tipo}?${new URLSearchParams({ q: texto })}`);
+      const titulo = `«${texto}»`;
+      if (tipo === "temas") return { titulo, entera: true, canciones: d.canciones.map(deCatalogo), desde: TEMAS };
+      if (tipo === "canciones") return { titulo, canciones: d.canciones.map(deCatalogo) };
+      if (tipo === "youtube") return { titulo, canciones: d.videos.map(deYoutube) };
+      return { titulo, tipo, grupos: d.listas };
+    });
+  }
+  $("buscador").onsubmit = e => { e.preventDefault(); busca(); };
+
+  const PISTAS = {
+    canciones: "Busca una canción o un artista", temas: "Un género, una época, un ambiente…",
+    discos: "Busca un disco", listas: "Busca listas de otros", youtube: "Busca en YouTube",
+  };
+  $("modos").onclick = e => {
+    const b = e.target.closest("[data-modo]");
+    if (!b) return;
+    modo = b.dataset.modo;
+    $("modos").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    b.scrollIntoView({ inline: "center", block: "nearest" });
+    $("texto").placeholder = PISTAS[modo];
+    if (modo === "temas") { busqueda++; return ensena("buscar", TEMAS); }
+    if ($("texto").value.trim()) busca(); else ensena("buscar", null);
+  };
+
+  // -- tocar en una lista -------------------------------------------------------------------
+
+  for (const cual of ["buscar", "mias"]) $(`ver-${cual}`).onclick = e => {
+    const v = vistas[cual], b = e.target.closest("button");
+    if (!b) return;
+    const d = b.dataset;
+    if ("atras" in d) ensena(cual, v.desde);
+    else if (d.tema) { $("texto").value = d.tema; busca(); }
+    else if (d.abre) {
+      const g = v.grupos[d.abre];
+      carga(async () => {
+        const r = await pide(`api/${v.tipo}/${g.id}`);
+        return { titulo: r.titulo, entera: true, canciones: r.canciones.map(deCatalogo), desde: v };
+      });
+    }
+    else if (d.suena) ponYa([v.canciones[d.suena]]);
+    else if (d.mas) opciones(v.canciones[d.mas], v.lista);
+    else if ("todo" in d) ponYa(v.canciones);
+    else if ("todoCola" in d) { anade(v.canciones); avisa("Añadidas a la cola"); }
+    else if (d.mia) abreMia(d.mia);
+    else if ("enviadas" in d) ensena("mias", { titulo: "Enviadas a Música", enviadas: true, entera: true, canciones: enviadas, desde: null });
+    else if ("nueva" in d) pideNombre("Lista nueva", "", "Crear", nombre => crea(nombre, []));
+    else if ("opciones" in d) opcionesLista(v);
+  };
+
+  $("ver-cola").onclick = e => {
+    const b = e.target.closest("button");
+    if (b?.dataset.quita) quita(Number(b.dataset.quita));
+    else if (b?.dataset.salta) suena(Number(b.dataset.salta));
+  };
+  arrastrable($("ver-cola"), ".venidera", {
+    alCoger: () => { arrastrando = true; },
+    alSoltar: () => {
+      arrastrando = false;
+      // La cola ha podido avanzar durante el arrastre: lo que ya suena no se mueve.
+      const ids = [...$("ver-cola").querySelectorAll(".venidera")].map(f => Number(f.dataset.id));
+      const pendientes = new Map(cola.slice(actual + 1).map(c => [c.id, c]));
+      const orden = ids.map(id => pendientes.get(id)).filter(Boolean);
+      orden.forEach(c => pendientes.delete(c.id));
+      cola = [...cola.slice(0, actual + 1), ...orden, ...pendientes.values()];
+      pintaTodo();
+      adelanta();
+    },
+  });
+
+  // -- las hojas de opciones -------------------------------------------------------------------
+
+  const hoja = $("hoja");
+  let alTocar = {};
+  function abreHoja(titulo, quien, opcionesHtml, acciones, alEnviar) {
+    $("hoja-cuerpo").innerHTML = `<h2>${escapa(titulo)}</h2>${quien ? `<p class="quien">${escapa(quien)}</p>` : ""}${opcionesHtml}`;
+    alTocar = acciones;
+    $("hoja-cuerpo").onsubmit = e => {
+      e.preventDefault();
+      const nombre = e.target.querySelector("input").value.trim();
+      if (!nombre) return;
+      hoja.close();
+      alEnviar(nombre);
+    };
+    if (!hoja.open) hoja.showModal();
+    hoja.scrollTop = 0;
+  }
+  hoja.onclick = e => {
+    if (e.target === hoja) return hoja.close();
+    const b = e.target.closest("[data-hace]");
+    if (!b) return;
+    hoja.close();
+    alTocar[b.dataset.hace](b.dataset.id);
+  };
+  const opcion = (hace, texto, { marca = "", id = "", clase = "", si = false } = {}) =>
+    `<button class="opcion ${clase}" data-hace="${hace}" data-id="${escapa(id)}"><span>${escapa(texto)}</span><i class="${si ? "si" : ""}">${marca}</i></button>`;
+  const conNombre = (valor, boton) => `<form><input value="${escapa(valor)}" placeholder="Nombre de la lista"
+    aria-label="Nombre de la lista" maxlength="80" autocomplete="off"><button class="principal">${boton}</button></form>`;
+
+  function opciones(c, lista) {
+    abreHoja(c.titulo, c.artista,
+      opcion("luego", "Poner a continuación") + opcion("cola", "Añadir al final de la cola") +
+      opcion("guarda", "Guardar en una lista") + opcion("musica", textoMusica(c.clave)) +
+      (lista ? opcion("saca", "Quitar de esta lista", { clase: "peligro" }) : ""), {
+        luego: () => { aContinuacion(c); avisa("Sonará a continuación"); },
+        cola: () => { anade([c]); avisa("Añadida a la cola"); },
+        guarda: () => guardaEn(c),
+        musica: () => aMusica(c),
+        saca: () => cambia(lista, "quitar", { claves: [c.clave] }),
+      });
+  }
+
+  function guardaEn(c) {
+    abreHoja("Guardar en una lista", c.titulo, mias.map(l => {
+      const esta = l.canciones.some(x => x.clave === c.clave);
+      return opcion(esta ? "saca" : "mete", l.nombre, { id: l.id, marca: esta ? "✓" : l.canciones.length, si: esta });
+    }).join("") + conNombre("", "Crear"), {
+      mete: async id => { if (await cambia(id, "anadir", { canciones: [ficha(c)] })) avisa("Guardada"); },
+      saca: async id => { if (await cambia(id, "quitar", { claves: [c.clave] })) avisa("Quitada de la lista"); },
+    }, async nombre => { if (await crea(nombre, [c])) avisa(`Guardada en «${nombre}»`); });
+  }
+
+  function opcionesLista(v) {
+    abreHoja(v.titulo, cuantas(v.canciones.length),
+      (v.canciones.length ? opcion("musica", "Añadir la lista entera a Música") : "") +
+      opcion("nombre", "Cambiar el nombre") + opcion("borra", "Borrar la lista", { clase: "peligro" }), {
+        musica: () => listaAMusica(v),
+        nombre: () => pideNombre("Cambiar el nombre", v.titulo, "Guardar", nombre => cambia(v.lista, "renombrar", { nombre })),
+        borra: () => {
+          if (v.canciones.length && !confirm(`¿Borrar «${v.titulo}»? Tiene ${cuantas(v.canciones.length)} y también desaparece del Mac.`)) return;
+          cambia(v.lista, "borrar", {});
+        },
+      });
+  }
+
+  function pideNombre(titulo, valor, boton, alEnviar) {
+    abreHoja(titulo, "", conNombre(valor, boton), {}, alEnviar);
+    $("hoja-cuerpo").querySelector("input").focus();
+  }
+
+  // -- mis listas, que viven en el Mac ------------------------------------------------------------
+
+  function recibe(d) {
+    mias = d.listas;
+    leidas = true;
+    if (d.en_musica) {
+      enviadas = d.en_musica;
+      enviadas.forEach(c => { if (enMusica.get(c.clave)?.como !== "baja") enMusica.set(c.clave, { como: "hecho" }); });
+    }
+    const v = vistas.mias;
+    if (v?.lista) {
+      const l = mias.find(x => x.id === v.lista);
+      vistas.mias = l ? { ...v, titulo: l.nombre, canciones: l.canciones } : null;
+    } else if (v?.enviadas) v.canciones = enviadas;
+    pintaVista("mias");
+  }
+  const lee = () => pide("api/live/listas").then(recibe).catch(() => {});   // el corte ya se avisa arriba
+
+  async function cambia(id, accion, datos) {
+    try { recibe(await pide(`api/live/listas/${id}/${accion}`, datos)); return true; }
+    catch (error) { avisa(error.message, true); return false; }
+  }
+  async function crea(nombre, canciones) {
+    try { recibe(await pide("api/live/listas", { nombre, canciones: canciones.map(c => ficha(c)) })); return true; }
+    catch (error) { avisa(error.message, true); return false; }
+  }
+  function abreMia(id) {
+    const l = mias.find(x => x.id === id);
+    if (l) ensena("mias", { titulo: l.nombre, lista: l.id, entera: true, canciones: l.canciones, desde: null });
+  }
+
+  // -- anadir a Musica, en el Mac --------------------------------------------------------------------
+
+  function textoMusica(clave, corto = false) {
+    const v = enMusica.get(clave);
+    if (!v) return corto ? "A Música" : "Añadir a Música en el Mac";
+    if (v.como === "baja") return corto ? `${v.pct} %` : `Descargando en el Mac: ${v.pct} %`;
+    return corto ? "✓ Música" : "Ya está en Música. Añadir otra vez";
+  }
+
+  async function aMusica(c) {
+    const v = enMusica.get(c.clave);
+    if (v?.como === "baja") return avisa("Ya se está descargando en el Mac");
+    if (v && !confirm(`«${c.titulo}» ya la añadiste a Música. ¿La añado otra vez?`)) return;
+    avisa("El Mac la está descargando");
+    const porque = await llevala(c);
+    avisa(porque ? `«${c.titulo}» no ha llegado a Música. ${porque}` : `«${c.titulo}» añadida a Música en el Mac`, Boolean(porque));
+  }
+
+  const espera = ms => new Promise(r => setTimeout(r, ms));
+
+  /* Devuelve por que no ha llegado, o nada si ha llegado. */
+  async function llevala(c) {
+    enMusica.set(c.clave, { como: "baja", pct: 0 });
+    pintaReproductor();
+    let porque = "";
+    try {
+      const { id } = await pide("api/live/musica", ficha(c, true));
+      for (;;) {
+        await espera(2000);
+        let v;
+        try { v = await pide(`api/live/musica/${id}`); }
+        catch (error) { if (error.sinMac) continue; throw error; }   // el Mac sigue aunque no lo oigamos
+        if (v.status === "error" || (v.status === "done" && !v.en_musica)) throw new Error(v.error || "");
+        if (v.status === "done") break;
+        enMusica.set(c.clave, { como: "baja", pct: Math.round(v.progress * 100) });
+        pintaReproductor();
+      }
+      enMusica.set(c.clave, { como: "hecho" });
+      lee();
+    } catch (error) {
+      enMusica.delete(c.clave);
+      porque = error.message || "No se ha podido descargar.";
+    }
+    pintaReproductor();
+    return porque;
+  }
+
+  async function listaAMusica(v) {
+    const faltan = v.canciones.filter(c => !enMusica.has(c.clave));
+    if (!faltan.length) return avisa("Las canciones de esta lista ya están en Música");
+    if (!confirm(`¿Añadir ${cuantas(faltan.length)} de «${v.titulo}» a Música en el Mac? ` +
+                 `Deja MegaMusic abierta en el móvil hasta que termine.`)) return;
+    let bien = 0;
+    for (const [i, c] of faltan.entries()) {
+      avisa(`A Música: ${i + 1} de ${faltan.length}`);
+      if (!await llevala(c)) bien++;
+    }
+    const mal = faltan.length - bien;
+    avisa(`${cuantas(bien)} en Música` + (mal ? `. ${mal} no ${mal === 1 ? "ha" : "han"} llegado.` : ""), mal > 0);
+  }
+
+  // -- los mandos ------------------------------------------------------------------------------------
+
+  $("play").onclick = $("mini-play").onclick = alterna;
+  $("next").onclick = $("mini-next").onclick = siguiente;
+  $("prev").onclick = previa;
+  $("mini-abre").onclick = () => $("grande").showModal();
+  $("grande-cierra").onclick = () => $("grande").close();
+  $("grande").addEventListener("close", () => document.body.append($("aviso")));
+  hoja.addEventListener("close", () => document.body.append($("aviso")));
+  $("guarda").onclick = () => guardaEn(cola[actual]);
+  $("musica").onclick = () => aMusica(cola[actual]);
+  $("relacionadas").onclick = () => {
+    const c = cola[actual], antes = vistas.buscar;
+    $("grande").close();
+    ve("buscar");
+    carga(async () => ({ titulo: `Como «${c.titulo}»`, relacionadas: true, entera: true,
+      canciones: await relacionadas(c), desde: antes?.relacionadas ? antes.desde : antes }));
+  };
+  $("avance").oninput = e => {
+    moviendo = true;
+    e.target.style.setProperty("--p", `${e.target.value / e.target.max * 100}%`);
+    $("ahora").textContent = duracion(Number(e.target.value));
+  };
+  $("avance").onchange = e => {
+    moviendo = false;
+    if (audio.hasAttribute("src")) audio.currentTime = Number(e.target.value);
+    else desdeDonde = Number(e.target.value);
+    pintaAvance();
+  };
+  $("seguir").onchange = e => { seguir = e.target.checked; recuerda(); adelanta(); };
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return recuerda();
+    lee();
+    pintaReproductor();
+  });
+  addEventListener("pagehide", recuerda);
+
+  recupera();
+  $("seguir").checked = seguir;
+  pintaVista("buscar");
+  pintaVista("mias");
+  pintaTodo();
+  lee();
+})();

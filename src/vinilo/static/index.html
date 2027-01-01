@@ -110,6 +110,9 @@
       <input id="live-nombre-nueva" placeholder="Nombre de la lista" aria-label="Nombre de la lista nueva" maxlength="80" autocomplete="off">
     </form>
     <div class="rueda" id="live-mis-listas"></div>
+    <div class="live-pie">
+      <button class="secundario" id="conectar-movil">Conectar móvil</button>
+    </div>
   </aside>
 
   <main class="tarjeta">
@@ -198,9 +201,18 @@
   <div class="menu" id="live-menu" role="dialog" aria-label="Guardar en una lista" hidden></div>
   <div class="aviso-live" id="live-aviso" role="status" hidden></div>
   <audio id="live-audio" preload="auto"></audio>
+  <dialog class="conectar" id="conectar" aria-labelledby="conectar-titulo">
+    <header>
+      <h2 id="conectar-titulo">Conectar móvil</h2>
+      <button class="redondo" id="conectar-cierra" title="Cerrar" aria-label="Cerrar">✕</button>
+    </header>
+    <div id="conectar-cuerpo" aria-live="polite"></div>
+  </dialog>
 </div>
 
 <script src="/static/fondo.js"></script>
+<script src="/static/comun.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/live.js"></script>
+<script src="/static/conectar.js"></script>
 </html>

@@ -334,6 +334,7 @@ class Manager:
             result.placed = True
             item.en_musica = True
             listas.apunta_en_musica(item.cancion)
+            self.emit("listas")
             result.notes.append("movido a la carpeta de Música")
         except OSError as error:
             result.notes.append(f"no se pudo mover a Música ({error.strerror or error}): "

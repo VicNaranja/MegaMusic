@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e0e11">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MegaMusic">
+<title>MegaMusic</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="/estatico/icono-180.png">
+<link rel="stylesheet" href="/estatico/movil.css">
+
+<div class="corte" id="corte" role="alert" hidden></div>
+
+<main>
+  <section id="pag-buscar" aria-label="Buscar">
+    <form id="buscador" role="search">
+      <input id="texto" type="search" placeholder="Busca una canción o un artista" aria-label="Buscar música"
+             autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+    </form>
+    <div class="modos" id="modos">
+      <button class="modo" data-modo="canciones" aria-pressed="true">Canciones</button>
+      <button class="modo" data-modo="temas" aria-pressed="false">Géneros</button>
+      <button class="modo" data-modo="discos" aria-pressed="false">Discos</button>
+      <button class="modo" data-modo="listas" aria-pressed="false">Listas</button>
+      <button class="modo" data-modo="youtube" aria-pressed="false">YouTube</button>
+    </div>
+    <div class="vista" id="ver-buscar"></div>
+  </section>
+
+  <section id="pag-mias" aria-label="Mis listas" hidden>
+    <div class="vista" id="ver-mias"></div>
+  </section>
+
+  <section id="pag-cola" aria-label="Cola" hidden>
+    <header class="cabeza">
+      <h1>Cola</h1>
+      <button class="secundario" id="vaciar">Vaciar</button>
+    </header>
+    <label class="seguir">
+      <span>Seguir con relacionadas</span>
+      <input type="checkbox" role="switch" id="seguir">
+    </label>
+    <div class="vista" id="ver-cola"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="mini" id="mini" hidden>
+    <button class="abre" id="mini-abre" aria-label="Abrir el reproductor">
+      <span class="portada" id="mini-portada"></span>
+      <span class="letras"><span class="tema" id="mini-tema"></span><span class="quien" id="mini-quien"></span></span>
+    </button>
+    <button class="mando" id="mini-play"></button>
+    <button class="mando" id="mini-next" aria-label="Siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6zM16 6h2v12h-2z"/></svg></button>
+    <i id="mini-avance"></i>
+  </div>
+  <nav id="pestanas">
+    <button data-pag="buscar" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg>Buscar</button>
+    <button data-pag="mias"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zM4 11h16v2H4zM4 16h10v2H4z"/></svg>Mis listas</button>
+    <button data-pag="cola"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5l7 4.5L4 14zM13 6h7v2h-7zM13 11h7v2h-7zM4 16h16v2H4z"/></svg>Cola</button>
+  </nav>
+</footer>
+
+<dialog class="grande" id="grande" aria-label="Reproductor">
+  <button class="baja" id="grande-cierra" aria-label="Cerrar el reproductor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
+  <div class="caratula" id="portada"></div>
+  <div class="letras">
+    <h2 id="tema" tabindex="-1" autofocus></h2>
+    <p id="quien"></p>
+    <p class="mal" id="mal" role="alert"></p>
+  </div>
+  <div class="avance">
+    <input type="range" id="avance" min="0" max="1" step="0.1" value="0" aria-label="Posición en la canción">
+    <div><span id="ahora"></span><span id="total"></span></div>
+  </div>
+  <div class="mandos" id="mandos">
+    <button class="mando" id="prev" aria-label="Anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zM9.5 12l8.5 6V6z"/></svg></button>
+    <button class="mando play" id="play"></button>
+    <button class="mando" id="next" aria-label="Siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6zM16 6h2v12h-2z"/></svg></button>
+  </div>
+  <div class="extras">
+    <button class="secundario" id="guarda">Guardar</button>
+    <button class="secundario" id="musica"></button>
+    <button class="secundario" id="relacionadas">Relacionadas</button>
+  </div>
+</dialog>
+
+<dialog class="hoja" id="hoja"><div id="hoja-cuerpo" tabindex="-1" autofocus></div></dialog>
+<div class="aviso" id="aviso" role="status" hidden></div>
+<audio id="audio" preload="auto"></audio>
+
+<script src="/estatico/comun.js"></script>
+<script src="/estatico/movil.js"></script>
+</html>

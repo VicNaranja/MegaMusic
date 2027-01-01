@@ -258,3 +258,27 @@
   .sonando .ir-live i { animation: none; }
   .cargando .grande::after { animation-duration: 2.5s; }
 }
+
+/* -- conectar el movil ------------------------------------------------------- */
+.live-pie { padding: .8rem 1rem; border-top: 1px solid var(--borde); }
+.live-pie button { width: 100%; }
+.conectar {
+  width: min(25rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); padding: 0;
+  color: var(--texto); background: var(--panel); border: 1px solid var(--borde); border-radius: 12px;
+  font-size: calc(14px * var(--letra)); overflow-y: auto;
+}
+.conectar::backdrop { background: rgba(0,0,0,.6); }
+.conectar header { display: flex; align-items: center; padding: .9rem .6rem .9rem 1.2rem; border-bottom: 1px solid var(--borde); }
+.conectar h2 { flex: 1; margin: 0; font-size: calc(16px * var(--letra)); }
+.conectar header .redondo { margin: 0; }
+#conectar-cuerpo { padding: 1.1rem 1.2rem; }
+#conectar-cuerpo > :first-child { margin-top: 0; }
+#conectar-cuerpo p { margin: 0 0 .9rem; }
+#conectar-cuerpo .quien { font-size: calc(13px * var(--letra)); color: var(--tenue); }
+#conectar-cuerpo .tramo { padding: 1.1rem 0 .2rem; }
+.conectar ol { margin: 1rem 0; padding-left: 1.3rem; }
+.conectar li + li { margin-top: .3rem; }
+.conectar .qr svg { display: block; width: min(15rem, 100%); height: auto; margin: 0 auto; border-radius: 10px; }
+.conectar .enlace { padding: 0; font: inherit; color: var(--acento); background: none; border: 0; cursor: pointer; text-decoration: underline; }
+.movil-dado { display: flex; align-items: center; gap: .8rem; padding: .5rem 0; }
+#conectar-cuerpo .apagar { margin: 1.1rem 0 0; padding-top: 1rem; border-top: 1px solid var(--borde); }

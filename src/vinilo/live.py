@@ -8,12 +8,13 @@ cancion, se pide otra sin que el reproductor se entere.
 from __future__ import annotations
 
 import re
+import struct
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Iterator
 
 from yt_dlp import YoutubeDL
@@ -52,6 +53,8 @@ class Fuente:
     tipo: str
     duracion: float | None
     caduca: float
+    # (posicion, bytes) de las duraciones de la cabecera que hay que borrar.
+    sobran: list[tuple[int, int]] | None = field(default=None)
 
 
 class _PorClave:
@@ -155,6 +158,47 @@ def relacionadas(video_id: str) -> list[dict]:
             and 0 < (e.get("duration") or 0) <= LARGO_MAXIMO]
 
 
+def _duraciones(cabecera: bytes) -> list[tuple[int, int]]:
+    """Donde declara el m4a su duracion total.
+
+    YouTube manda el audio en fragmentos, y cada uno dice cuanto dura; ademas
+    la cabecera lleva el total. WebKit suma las dos cosas y cree que la cancion
+    dura el doble. En un m4a fragmentado ese total debe ser cero, asi que se
+    pone a cero al vuelo: los bytes no cambian de sitio y los saltos siguen
+    cuadrando.
+    """
+    encontradas: list[tuple[int, int]] = []
+
+    def recorre(i: int, fin: int) -> None:
+        while i + 8 <= fin:
+            largo, nombre = struct.unpack(">I4s", cabecera[i:i + 8])
+            if largo < 8 or i + largo > fin:
+                return  # cortada o rara: mejor no tocar nada mas
+            if nombre in (b"moov", b"trak", b"mdia"):
+                recorre(i + 8, i + largo)
+            elif nombre in (b"mvhd", b"mdhd", b"tkhd"):
+                larga = cabecera[i + 8] == 1   # version 1: fechas y duracion de 64 bits
+                # Tras version y fechas va la escala (o el numero de pista mas
+                # un hueco, en tkhd) y justo despues, la duracion.
+                antes = (16 if larga else 8) + (8 if nombre == b"tkhd" else 4)
+                encontradas.append((i + 12 + antes, 8 if larga else 4))
+            i += largo
+
+    recorre(0, len(cabecera))
+    # Sin fragmentos el total es el unico dato que hay, y entonces es bueno.
+    return encontradas if b"mvex" in cabecera[:4096] else []
+
+
+def _sin_duracion(origen: Fuente, desde: int, datos: bytes) -> bytes:
+    if origen.sobran is None and desde == 0 and len(datos) > 4096:
+        origen.sobran = _duraciones(datos) if origen.tipo == "audio/mp4" else []
+    for posicion, cuantos in origen.sobran or []:
+        a, b = max(posicion, desde) - desde, min(posicion + cuantos, desde + len(datos)) - desde
+        if a < b:
+            datos = datos[:a] + bytes(b - a) + datos[b:]
+    return datos
+
+
 def _pide(origen: Fuente, desde: int, hasta: int) -> tuple[bytes, int]:
     """Un trozo del audio y el tamano total del fichero."""
     peticion = urllib.request.Request(
@@ -162,7 +206,7 @@ def _pide(origen: Fuente, desde: int, hasta: int) -> tuple[bytes, int]:
     with urllib.request.urlopen(peticion, timeout=TIEMPO) as respuesta:
         datos = respuesta.read()
         rango = respuesta.headers.get("Content-Range") or ""
-    return datos, int(rango.rpartition("/")[2])
+    return _sin_duracion(origen, desde, datos), int(rango.rpartition("/")[2])
 
 
 def _trozo(video_id: str, desde: int, hasta: int) -> tuple[bytes, int]:

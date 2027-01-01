@@ -29,6 +29,15 @@ La app se abre en Live, un reproductor a tres columnas: pulsas una canción y su
 
 La cola de Live no se conserva al cerrar la app.
 
+### En el iPhone, por la wifi de casa
+
+*Conectar móvil*, abajo a la izquierda, enseña un QR. Al escanearlo, el iPhone abre una versión de Live hecha para el móvil, que se puede añadir a la pantalla de inicio como una app más. No hace falta la App Store ni licencia de desarrollador.
+
+- El Mac hace de servidor: tiene que estar encendido, con MegaMusic abierta y en la misma wifi. Mientras el móvil escucha, no se duerme solo.
+- Las listas son las mismas en los dos sitios, y *A Música* la deja en la biblioteca del Mac.
+- El acceso viene apagado. Va en un servidor aparte (puerto 8770) que solo sabe buscar, sonar, llevar las listas y mandar a Música: no llega a tus ficheros ni a los ajustes. Cada móvil tiene su llave y se puede desconectar desde el mismo panel.
+- La conexión no va cifrada, así que está pensada para la wifi de casa. No abras ese puerto en el router.
+
 ## Capturas
 
 | Buscar listas | Buscar en YouTube |
@@ -50,6 +59,7 @@ Es un servidor local en Python (FastAPI) con una interfaz web sin frameworks (HT
 | [`resolver.py`](src/vinilo/resolver.py) | Convierte una URL de YouTube en la lista de vídeos que contiene, sin descargar nada. |
 | [`downloader.py`](src/vinilo/downloader.py) | Descarga el audio y lo pasa a MP3 con yt-dlp y ffmpeg. |
 | [`live.py`](src/vinilo/live.py) | Pasa el audio de YouTube al reproductor del modo Live, trozo a trozo. |
+| [`movil.py`](src/vinilo/movil.py) | El acceso desde el iPhone: QR, llaves y las rutas que puede usar. |
 | [`listas.py`](src/vinilo/listas.py) | Tus listas de Live y lo que ya has enviado a Música. |
 | [`tagger.py`](src/vinilo/tagger.py) | Escribe los tags ID3 y la carátula con mutagen. |
 | [`jobs.py`](src/vinilo/jobs.py) | La cola de descargas, una detrás de otra. |

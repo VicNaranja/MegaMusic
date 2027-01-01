@@ -1,6 +1,6 @@
 // MegaMusic: vanilla, sin paso de build. Dos partes: izquierda se elige, derecha se descarga.
 
-const $ = id => document.getElementById(id);
+// $, escapa y duracion vienen de comun.js.
 
 const estado = {
   destino: "",
@@ -27,15 +27,6 @@ const CAMPOS = [
   ["album", "Álbum"], ["genre", "Género"], ["year", "Año"],
   ["track_no", "Pista"], ["disc_no", "Disco"], ["composer", "Compositor"],
 ];
-
-const escapa = s => String(s ?? "").replace(/[&<>"']/g, c =>
-  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
-const duracion = s => {
-  if (!s && s !== 0) return "";
-  const m = Math.floor(s / 60), r = Math.floor(s % 60);
-  return `${m}:${String(r).padStart(2, "0")}`;
-};
 
 const tamano = n => !n ? "" :
   n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.round(n / 1024) + " KB";
@@ -159,8 +150,6 @@ async function busca(url, todo = false) {
     $("url").focus();
   }
 }
-
-const PARECE_URL = /^(https?:\/\/|www\.)|^spotify:/i;
 
 $("buscador").onsubmit = e => {
   e.preventDefault();
@@ -808,7 +797,7 @@ function conecta() {
         `Buscando en YouTube… ${msg.hechas} de ${msg.total}`;
       return;
     }
-    else if (msg.kind === "resuelto") return;
+    else if (msg.kind === "resuelto" || msg.kind === "listas") return;
     else if (msg.kind === "removed") msg.ids.forEach(id => {
       estado.items.delete(id);
       estado.marcados.delete(id);
