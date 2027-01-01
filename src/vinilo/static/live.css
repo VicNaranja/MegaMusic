@@ -67,6 +67,13 @@
 #live-texto:focus { outline: none; border-color: var(--acento); }
 #live-texto::placeholder { color: var(--tenue); }
 .live-busca .barra-busca { margin-top: .6rem; }
+#live-vuelve {
+  flex: none; padding: .6rem 1rem; border: 0; border-bottom: 1px solid var(--borde); border-radius: 0;
+  background: none; color: var(--acento); font: inherit; text-align: left; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#live-vuelve[hidden] { display: none; }
+#live-vuelve:hover { background: rgb(255 255 255 / .05); }
 #live-cabecera h2 { flex: 1; min-width: 0; }
 #live-cabecera button { flex: none; }
 #live-orden[aria-pressed=true] { color: var(--acento); border-color: var(--acento); }

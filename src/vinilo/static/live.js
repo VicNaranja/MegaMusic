@@ -232,6 +232,7 @@
     pintaMias();
     $("live-cabecera").hidden = !vista;
     if (!vista) {
+      $("live-vuelve").hidden = true;
       $("live-resultados").innerHTML =
         `<div class="vacio">Busca una canción y púlsala: empieza a sonar sin descargarla.</div>`;
       return;
@@ -242,9 +243,12 @@
     $("live-form-renombra").hidden = true;
     $("live-cuenta").textContent = vista.canciones ? cuantas(vista.canciones.length)
       : vista.grupos ? `${vista.grupos.length} ${vista.tipo}` : "";
-    $("live-atras").hidden = !vista.desde;
-    $("live-atras").title = vista.desde ? `Volver a ${vista.desde.titulo}` : "";
-    $("live-atras").setAttribute("aria-label", $("live-atras").title);
+    const vuelta = vista.desde ? `Volver a ${vista.desde.titulo}` : "";
+    $("live-atras").hidden = !vuelta || mia || Boolean(vista.enviadas);
+    $("live-atras").title = vuelta;
+    $("live-atras").setAttribute("aria-label", vuelta);
+    $("live-vuelve").hidden = !vuelta || !$("live-atras").hidden;
+    $("live-vuelve").textContent = `← ${vuelta}`;
     $("live-orden").hidden = !vista.consulta;
     $("live-orden").setAttribute("aria-pressed", porFecha);
     $("live-renombra").hidden = $("live-borra").hidden = !mia;
@@ -421,9 +425,20 @@
 
   function ensena(nuevaVista, desde = null) {
     if (vista) vista.alto = $("live-resultados").scrollTop;   // por si se vuelve
-    vista = desde ? { ...nuevaVista, desde } : nuevaVista;
+    // Con que pestana y que texto se llego, para dejarlos igual al volver.
+    vista = { modo, texto: $("live-texto").value.trim(), ...nuevaVista, ...(desde ? { desde } : {}) };
+    marcaModo(esMia(vista) ? null : modo);
     pintaVista();
     $("live-resultados").scrollTop = 0;
+  }
+
+  /* Con una lista mia delante no hay pestana marcada: no es una busqueda. */
+  function marcaModo(cual) {
+    $("live-modos").querySelectorAll(".modo").forEach(b => {
+      b.classList.toggle("activo", b.dataset.modoLive === cual);
+      b.setAttribute("aria-pressed", b.dataset.modoLive === cual);
+    });
+    $("live-texto").placeholder = PISTAS[modo];
   }
 
   /* De vuelta a una vista de antes, por donde se iba. Una lista mia ha podido
@@ -434,6 +449,11 @@
     const l = v?.lista && mias.find(x => x.id === v.lista);
     vista = l ? { ...v, titulo: l.nombre, canciones: l.canciones }
       : v?.enviadas ? { ...v, canciones: enviadas } : v || null;
+    if (vista && !esMia(vista)) {
+      modo = vista.modo;
+      $("live-texto").value = vista.texto;
+    }
+    marcaModo(esMia(vista) ? null : modo);
     pintaVista();
     $("live-resultados").scrollTop = v?.alto || 0;
   }
@@ -482,11 +502,13 @@
     const boton = e.target.closest("[data-modo-live]");
     if (!boton) return;
     modo = boton.dataset.modoLive;
-    $("live-modos").querySelectorAll(".modo").forEach(b => {
-      b.classList.toggle("activo", b === boton);
-      b.setAttribute("aria-pressed", b === boton);
-    });
-    $("live-texto").placeholder = PISTAS[modo];
+    // Desde una lista mia, la pestana de la que se venia devuelve a lo que habia.
+    const antes = esMia(vista) && vista.desde;
+    if (antes && antes.modo === modo && antes.texto === $("live-texto").value.trim()) {
+      dejaDeBuscar();
+      return vuelve(antes);
+    }
+    marcaModo(modo);
     $("live-texto").focus();
     if (modo === "temas") {   // se entra a elegir; escribir es la otra opcion
       busqueda++;
@@ -497,7 +519,7 @@
     buscaLive();   // con algo ya escrito, cambiar de pestana es buscarlo ahi
   };
 
-  $("live-atras").onclick = () => { dejaDeBuscar(); vuelve(vista.desde); };
+  $("live-atras").onclick = $("live-vuelve").onclick = () => { dejaDeBuscar(); vuelve(vista.desde); };
 
   $("live-resultados").onclick = async e => {
     const tema = e.target.closest("[data-tema]");
