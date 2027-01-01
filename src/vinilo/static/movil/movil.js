@@ -18,7 +18,7 @@
   let velocidad = 1;           // la de los videos largos
   const vistas = { buscar: null, mias: null };   // `vista.desde` es a donde se vuelve
   const busquedas = { buscar: 0, mias: 0 };      // para ignorar lo que llega cuando ya se ha pedido otra cosa
-  let mias = [], enviadas = [], leidas = false;
+  let mias = [], leidas = false;
   let siguiendo = [];          // los podcasts y canales que se siguen, con lo que traen nuevo
   const enMusica = new Map();  // clave -> como va su viaje a la app Musica del Mac
 
@@ -410,7 +410,6 @@
       entrada("data-escuchar", icono("escucha"), "Para escuchar", n,
         cuantosQuedan(n)) +
       (siguiendo.length ? entrada("data-siguiendo", icono("sigue"), "Siguiendo", 0, cuantosSigo(siguiendo)) : "") +
-      (enviadas.length ? entrada("data-enviadas", icono("musica"), "Enviadas a Música", enviadas.length) : "") +
       (mias.map(l => entrada(`data-mia="${l.id}"`, img(l.canciones.find(c => c.portada)?.portada, 120), l.nombre, l.canciones.length)).join("") ||
         (leidas ? `<div class="vacio">Todavía no tienes ninguna. Las que crees aquí también salen en el Mac.</div>` : ""));
   }
@@ -651,7 +650,6 @@
     const l = v?.lista && mias.find(x => x.id === v.lista);
     return v?.mios ? { ...v, grupos: misGrupos(v, siguiendo) }
       : v?.escuchar ? { ...v, canciones: escucha.todos() }
-      : v?.enviadas ? { ...v, canciones: enviadas }
       : v?.lista ? (l ? { ...v, titulo: l.nombre, canciones: l.canciones } : null) : v;
   }
 
@@ -682,7 +680,6 @@
     else if (d.mia) abreMia(d.mia);
     else if ("escuchar" in d) ensena("mias", { titulo: "Para escuchar", escuchar: true, canciones: escucha.todos(), desde: null });
     else if ("siguiendo" in d) { ensena("mias", { ...SIGUIENDO, grupos: siguiendo, desde: null }); miraSiguiendo(); }
-    else if ("enviadas" in d) ensena("mias", { titulo: "Enviadas a Música", enviadas: true, entera: true, canciones: enviadas, desde: null });
     else if ("nueva" in d) pideNombre("Lista nueva", "", "Crear", nombre => crea(nombre, []));
     else if ("opciones" in d) opcionesLista(v);
   };
@@ -790,17 +787,14 @@
   function recibe(d) {
     mias = d.listas;
     leidas = true;
-    if (d.en_musica) {
-      enviadas = d.en_musica;
-      enviadas.forEach(c => { if (enMusica.get(c.clave)?.como !== "baja") enMusica.set(c.clave, { como: "hecho" }); });
-    }
+    d.en_musica?.forEach(c => { if (enMusica.get(c.clave)?.como !== "baja") enMusica.set(c.clave, { como: "hecho" }); });
     if (d.escuchar) { escucha.recibe(d.escuchar); escucha.reintenta(); }
     const v = vistas.mias;
     if (v?.lista) {
       const l = mias.find(x => x.id === v.lista);
       vistas.mias = l ? { ...v, titulo: l.nombre, canciones: l.canciones } : null;
-    } else if (v?.enviadas) v.canciones = enviadas;
-    if (!v || v.lista || v.enviadas) pintaVista("mias");
+    }
+    if (!v || v.lista) pintaVista("mias");
   }
   const lee = () => pide("api/live/listas").then(recibe).catch(() => {});   // el corte ya se avisa arriba
 

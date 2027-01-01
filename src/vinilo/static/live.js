@@ -30,7 +30,6 @@
   let vista = null;
   let busqueda = 0;
   let mias = [];                  // mis listas, tal como estan en el servidor
-  let enviadas = [];              // las que ya han llegado a Musica, la ultima primero
   let siguiendo = [];             // los podcasts y canales que se siguen, con lo que traen nuevo
   const enMusica = new Map();     // clave -> como va su viaje a la app Musica
   const descargas = new Map();    // id en la cola de descargas -> clave
@@ -553,7 +552,6 @@
     while (v?.lista && !mias.some(l => l.id === v.lista)) v = v.desde;
     const l = v?.lista && mias.find(x => x.id === v.lista);
     vista = l ? { ...v, titulo: l.nombre, canciones: l.canciones }
-      : v?.enviadas ? { ...v, canciones: enviadas }
       : v?.escuchar ? { ...v, canciones: escucha.todos() }
       : v?.mios ? { ...v, grupos: misGrupos(v, siguiendo) } : v || null;
     if (vista && !esMia(vista)) {
@@ -568,7 +566,7 @@
 
   /* Abrir una lista mia no pierde la busqueda: la flecha vuelve a ella. Ir de una
    * lista a otra no apila vistas. */
-  const esMia = v => Boolean(v?.lista || v?.enviadas || v?.escuchar || v?.siguiendo);
+  const esMia = v => Boolean(v?.lista || v?.escuchar || v?.siguiendo);
   const deDondeVengo = () => (esMia(vista) ? vista.desde : vista) || null;
 
   async function buscaLive() {
@@ -869,15 +867,6 @@
             <span class="quien">${cuantosSigo(siguiendo)}</span>
           </span>
         </button>
-      </div>`) + (!enviadas.length ? "" : `
-      <div class="tema-live ${vista?.enviadas ? "suena-ahora" : ""}">
-        <button class="pulsa" data-enviadas ${vista?.enviadas ? `aria-current="true"` : ""}>
-          <span class="portada fija">${icono("musica")}</span>
-          <span class="texto">
-            <span class="tema">Enviadas a Música</span>
-            <span class="quien">${cuantas(enviadas.length)}</span>
-          </span>
-        </button>
       </div>`);
     $("live-mis-listas").innerHTML = fija + (mias.map(l => `
       <div class="tema-live ${vista?.lista === l.id ? "suena-ahora" : ""}">
@@ -933,11 +922,6 @@
     $("live-buscando").hidden = $("live-error").hidden = true;
   };
 
-  function abreEnviadas() {
-    dejaDeBuscar();
-    ensena({ titulo: "Enviadas a Música", enviadas: true, entera: true, canciones: enviadas }, deDondeVengo());
-  }
-
   function abreEscuchar() {
     dejaDeBuscar();
     ensena({ titulo: "Para escuchar", escuchar: true, canciones: escucha.todos() }, deDondeVengo());
@@ -959,7 +943,6 @@
   $("live-mis-listas").onclick = e => {
     const lista = e.target.closest("[data-mia]");
     if (lista) abreMia(lista.dataset.mia);
-    else if (e.target.closest("[data-enviadas]")) abreEnviadas();
     else if (e.target.closest("[data-escuchar]")) abreEscuchar();
     else if (e.target.closest("[data-siguiendo]")) abreSiguiendo();
   };
@@ -1112,7 +1095,7 @@
   }
 
   async function empiezaMusica(c) {
-    enMusica.set(c.clave, { como: "baja", pct: 0, titulo: c.titulo, cancion: ficha(c) });
+    enMusica.set(c.clave, { como: "baja", pct: 0, titulo: c.titulo });
     pintaMusica(c.clave);
     try {
       const { item } = await manda("/api/live/musica", ficha(c, true));
@@ -1173,8 +1156,6 @@
       descargas.delete(item.id);
       if (!item.en_musica) return noLlega(clave, item.notes.at(-1) || "");
       enMusica.set(clave, { como: "hecho" });
-      enviadas = [v.cancion, ...enviadas.filter(c => c.clave !== clave)];
-      if (vista?.enviadas) { vista.canciones = enviadas; pintaVista(); } else pintaMias();
       if (!lote?.has(clave)) avisaLive(`«${v.titulo}» añadida a Música`);
     } else if (item.status === "error") {
       descargas.delete(item.id);
@@ -1208,11 +1189,9 @@
       if (arrastrando || !$("live-form-renombra").hidden) return ponteAlDia();
       const d = await fetch("/api/live/listas").then(r => r.ok ? r.json() : null).catch(() => null);
       if (!d) return;
-      if (JSON.stringify(d.en_musica) !== JSON.stringify(enviadas)) {
-        enviadas = d.en_musica;
-        enviadas.forEach(c => { if (enMusica.get(c.clave)?.como !== "baja") enMusica.set(c.clave, { como: "hecho" }); });
-        if (vista?.enviadas) { vista.canciones = enviadas; pintaVista(); } else { pintaMias(); pintaMusica(); }
-      }
+      const nuevas = d.en_musica.filter(c => !["baja", "hecho"].includes(enMusica.get(c.clave)?.como));   // mandadas desde el movil
+      nuevas.forEach(c => enMusica.set(c.clave, { como: "hecho" }));
+      if (nuevas.length) pintaMusica();
       escucha.recibe(d.escuchar);
       if (JSON.stringify(d.listas) !== JSON.stringify(mias)) recibe(d);
     }, 400);
@@ -1433,8 +1412,7 @@
   pintaTodo();
   fetch("/api/live/listas").then(r => r.ok ? r.json() : Promise.reject())
     .then(d => {
-      enviadas = d.en_musica;
-      enviadas.forEach(c => enMusica.set(c.clave, { como: "hecho" }));
+      d.en_musica.forEach(c => enMusica.set(c.clave, { como: "hecho" }));
       escucha.recibe(d.escuchar);
       recibe(d); seguir = $("live-seguir").checked = d.seguir; anchos = d.anchos; aplicaAnchos(); ponLetra(d.letra); velocidad = d.velocidad;
     })
