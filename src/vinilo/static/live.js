@@ -245,7 +245,7 @@
       : vista.grupos ? `${vista.grupos.length} ${vista.tipo}` : "";
     const vuelta = vista.desde ? `Volver a ${vista.desde.titulo}` : "";
     $("live-atras").hidden = !vuelta || mia || Boolean(vista.enviadas);
-    $("live-atras").title = vuelta;
+    $("live-atras").title = $("live-vuelve").title = `${vuelta} (tecla de retroceso)`;
     $("live-atras").setAttribute("aria-label", vuelta);
     $("live-vuelve").hidden = !vuelta || !$("live-atras").hidden;
     $("live-vuelve").textContent = `← ${vuelta}`;
@@ -519,7 +519,18 @@
     buscaLive();   // con algo ya escrito, cambiar de pestana es buscarlo ahi
   };
 
-  $("live-atras").onclick = $("live-vuelve").onclick = () => { dejaDeBuscar(); vuelve(vista.desde); };
+  const atras = () => { dejaDeBuscar(); vuelve(vista.desde); };
+  $("live-atras").onclick = $("live-vuelve").onclick = atras;
+
+  // Retroceso vuelve atras, salvo escribiendo: ahi borra letras, como siempre.
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Backspace" || e.metaKey || e.ctrlKey || e.altKey || $("live").hidden) return;
+    if (e.target.closest("input:not([type=range], [type=checkbox]), textarea")) return;
+    e.preventDefault();
+    // Con la tecla mantenida no se salta todo de golpe.
+    if (e.repeat || !vista?.desde || !$("live-menu").hidden || document.querySelector("dialog[open]")) return;
+    atras();
+  });
 
   $("live-resultados").onclick = async e => {
     const tema = e.target.closest("[data-tema]");
