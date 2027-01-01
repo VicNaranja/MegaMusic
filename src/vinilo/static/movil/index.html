@@ -77,11 +77,13 @@
   </div>
   <div class="avance">
     <input type="range" id="avance" min="0" max="1" step="0.1" value="0" aria-label="Posición en la canción">
-    <div><span id="ahora"></span><span id="total"></span></div>
+    <div><span id="ahora"></span><button class="velocidad" id="velocidad" aria-label="Velocidad" hidden></button><span id="total"></span></div>
   </div>
   <div class="mandos" id="mandos">
     <button class="mando" id="prev" aria-label="Anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zM9.5 12l8.5 6V6z"/></svg></button>
+    <button class="mando salto" id="menos" aria-label="15 segundos atrás" hidden>−15</button>
     <button class="mando play" id="play"></button>
+    <button class="mando salto" id="mas" aria-label="30 segundos adelante" hidden>+30</button>
     <button class="mando" id="next" aria-label="Siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6zM16 6h2v12h-2z"/></svg></button>
   </div>
   <div class="extras">

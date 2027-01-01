@@ -133,31 +133,49 @@ def normaliza(entrada: dict) -> dict:
 # YouTube ya no ordena por fecha: se le pide y contesta con lo de siempre. Lo que
 # si respeta son sus filtros de esta semana, este mes y este ano.
 FILTROS_FECHA = ("EgQIAxAB", "EgQIBBAB", "EgQIBRAB")
+# Los mismos, y uno sin fecha, pero solo con videos de mas de veinte minutos.
+FILTRO_LARGOS = "EgQQARgC"
+FILTROS_FECHA_LARGOS = ("EgYIAxABGAI=", "EgYIBBABGAI=", "EgYIBRABGAI=")
+LARGO = 20 * 60
 
 
-def busca_recientes(consulta: str, cuantos: int = 100) -> list[dict]:
+def _pide(donde: str) -> list[dict]:
+    with YoutubeDL({**VER_OPTS, "playlistend": 50}) as ydl:
+        resultado = ydl.extract_info(donde, download=False)
+    # Entre los videos se cuelan canales y listas: no tienen duracion.
+    return [normaliza(e) for e in resultado.get("entries") or []
+            if e and e.get("id") and e.get("duration")]
+
+
+def _pagina(consulta: str, filtro: str) -> str:
+    return "https://www.youtube.com/results?" + urllib.parse.urlencode(
+        {"search_query": consulta, "sp": filtro})
+
+
+def busca_largos(consulta: str) -> list[dict]:
+    """Entrevistas, programas, documentales: lo que se oye como un podcast."""
+    consulta = (consulta or "").strip()
+    if not consulta:
+        return []
+    return [v for v in _pide(_pagina(consulta, FILTRO_LARGOS)) if v["duration"] > LARGO]
+
+
+def busca_recientes(consulta: str, cuantos: int = 100, largos: bool = False) -> list[dict]:
     """Lo que encaja con la consulta, de lo mas nuevo a lo mas viejo."""
     consulta = (consulta or "").strip()
     if not consulta:
         return []
-    pagina = "https://www.youtube.com/results?" + urllib.parse.urlencode({"search_query": consulta})
-
-    def pide(donde: str) -> list[dict]:
-        with YoutubeDL({**VER_OPTS, "playlistend": 50}) as ydl:
-            resultado = ydl.extract_info(donde, download=False)
-        # Entre los videos se cuelan canales y listas: no tienen duracion.
-        return [normaliza(e) for e in resultado.get("entries") or []
-                if e and e.get("id") and e.get("duration")]
-
     # La busqueda normal va la ultima, por si de este ano no hay casi nada.
-    sitios = [f"{pagina}&sp={f}" for f in FILTROS_FECHA] + [f"ytsearch50:{consulta}"]
+    sitios = [_pagina(consulta, f) for f in (FILTROS_FECHA_LARGOS if largos else FILTROS_FECHA)]
+    sitios.append(_pagina(consulta, FILTRO_LARGOS) if largos else f"ytsearch50:{consulta}")
     with ThreadPoolExecutor(max_workers=len(sitios)) as pool:
-        pedidas = [pool.submit(pide, s) for s in sitios]
+        pedidas = [pool.submit(_pide, s) for s in sitios]
     videos, fallo = {}, None
     for pedida in pedidas:
         try:
             for v in pedida.result():
-                videos.setdefault(v["video_id"], v)
+                if not largos or v["duration"] > LARGO:
+                    videos.setdefault(v["video_id"], v)
         except Exception as error:
             fallo = error   # con las demas sobra
     if fallo and not videos:

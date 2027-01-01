@@ -26,6 +26,7 @@
   // Lo que se ve en el centro. `vista.desde` es a donde lleva la flecha de volver.
   let modo = "canciones";
   let porFecha = false;   // los videos de YouTube, del mas nuevo al mas viejo
+  let soloLargos = false; // solo los de mas de veinte minutos
   let vista = null;
   let busqueda = 0;
   let mias = [];                  // mis listas, tal como estan en el servidor
@@ -52,6 +53,37 @@
     relojAviso = setTimeout(() => { $("live-aviso").hidden = true; }, mal ? 8000 : 3500);
   }
 
+  // -- los videos largos ------------------------------------------------------
+
+  let desdeDonde = 0;     // segundo por el que empezar al cargar
+  let velocidad = 1;      // la de los videos largos
+  const escucha = sigueElPunto({
+    audio,
+    manda: (accion, datos) => manda(`/api/live/escuchar/${accion}`, datos),
+    vale: () => !cargando && !desdeDonde && audio.hasAttribute("src"),
+    alCambiar: otras => {
+      if (otras) {
+        if (vista?.escuchar) { vista.canciones = escucha.todos(); pintaVista(); } else pintaMias();
+      }
+      pintaPuntos(escucha.de);
+    },
+  });
+  audio.addEventListener("loadedmetadata", () => {
+    if (desdeDonde) { audio.currentTime = desdeDonde; desdeDonde = 0; }
+  });
+
+  function salta(segundos) {
+    if (!audio.hasAttribute("src") || cargando) return;
+    audio.currentTime = Math.max(0, Math.min(audio.currentTime + segundos, largo() - 1));
+  }
+
+  async function paraLuego(c, quitar) {
+    try {
+      await escucha[quitar ? "quita" : "guarda"](c);
+      avisaLive(quitar ? "Quitado de Para escuchar" : "Guardado en Para escuchar");
+    } catch (error) { avisaLive(error.message, true); }
+  }
+
   // -- reproducir ------------------------------------------------------------
 
   /* Averigua el video y deja su audio listo en el servidor. La promesa se
@@ -71,6 +103,7 @@
     const c = cola[indice];
     if (!c) return;
     const mio = ++turno;
+    desdeDonde = escucha.empieza(c);
     actual = indice;
     acabada = false;
     cargando = true;
@@ -82,6 +115,7 @@
       await prepara(c);
       if (mio !== turno) return;
       audio.src = `/api/live/audio/${c.video_id}`;
+      ponVelocidad(audio, c, velocidad);
       await audio.play();
       if (mio !== turno) return;
       cargando = false;
@@ -99,6 +133,7 @@
 
   function falla(c, mensaje) {
     c.error = mensaje;
+    desdeDonde = 0;
     fallos++;
     audio.removeAttribute("src");
     audio.load();
@@ -124,7 +159,7 @@
   /* Trae mas canciones a partir de la que suena y las pone al final. */
   function alarga() {
     const c = cola[actual];
-    if (!c?.video_id) return Promise.resolve();
+    if (!c?.video_id || esLargo(c)) return Promise.resolve();   // tras una charla no pega musica
     alargando ??= relacionadas(c).then(todas => {
       if (!seguir) return;
       anade(sinRepetir(todas, cola));
@@ -143,6 +178,8 @@
   }
 
   function previa() {
+    // En algo largo, volver al principio sin querer seria perder el sitio.
+    if (esLargo(cola[actual])) { if (actual > 0) suena(actual - 1); return; }
     // Como en cualquier reproductor: a mitad de cancion, vuelve al principio.
     if (audio.currentTime > 3 || actual <= 0) { audio.currentTime = 0; return; }
     suena(actual - 1);
@@ -153,14 +190,17 @@
     if (actual < 0) return suena(0);
     if (acabada) return suena(actual + 1 < cola.length ? actual + 1 : actual);
     if (!audio.currentSrc || !audio.hasAttribute("src")) return suena(actual);
-    audio.paused ? audio.play().catch(() => {}) : audio.pause();
+    if (!audio.paused) return audio.pause();
+    const salto = escucha.salto();
+    if (salto !== null) audio.currentTime = salto;
+    audio.play().catch(() => {});
   }
 
   const largo = () => cola[actual]?.segundos || cola[actual]?.duracion || 0;
 
   // -- cambiar la cola ---------------------------------------------------------
 
-  const nueva = c => ({ ...c, id: siguienteId++, lista: null, error: "" });
+  const nueva = c => ({ ...c, id: siguienteId++, lista: null, error: "", corte: undefined });
 
   /* Entra justo detras de la que suena: lo que habia en espera no se pierde. */
   function ponYa(canciones) {
@@ -195,8 +235,10 @@
   }
 
   function para() {
+    escucha.deja();
     turno++;
     cargando = false;
+    desdeDonde = 0;
     audio.pause();
     audio.removeAttribute("src");
     audio.load();
@@ -221,7 +263,8 @@
       <span class="portada">${img(c.portada, 120)}${icono(ahora ? "volumen" : "suena")}</span>
       <span class="texto">
         <span class="tema">${escapa(c.titulo)}</span>
-        <span class="quien">${escapa(c.artista)}${c.album ? " · " + escapa(c.album) : ""}${!ahora && c.subido ? " · " + hace(c.subido) : ""}</span>
+        <span class="quien">${escapa(c.artista)}${c.album ? " · " + escapa(c.album) : ""}${!ahora && c.subido ? " · " + hace(c.subido) : ""}${quedaDe(c)}</span>
+        ${rayaDe(c)}
         ${c.error ? `<span class="mal">${escapa(c.error)}</span>` : ""}
       </span>
       <span class="dur">${c.sinVideo ? "no disponible" : duracion(c.duracion)}</span>
@@ -241,20 +284,24 @@
     $("live-titulo").textContent = vista.titulo;
     $("live-titulo").hidden = false;
     $("live-form-renombra").hidden = true;
-    $("live-cuenta").textContent = vista.canciones ? cuantas(vista.canciones.length)
+    const n = vista.canciones?.length;
+    $("live-cuenta").textContent = vista.consulta || vista.escuchar ? `${n} ${n === 1 ? "vídeo" : "vídeos"}`
+      : vista.canciones ? cuantas(n)
       : vista.grupos ? `${vista.grupos.length} ${vista.tipo}` : "";
     const { desde } = vista;
     // Lo mismo buscado en dos pestanas se llama igual: se dice en cual.
     const donde = desde && desde.titulo === vista.titulo && desde.modo !== vista.modo
       ? ` en ${$("live-modos").querySelector(`[data-modo-live="${desde.modo}"]`).textContent}` : "";
     const vuelta = desde ? `Volver a ${desde.titulo}${donde}` : "";
-    $("live-atras").hidden = !vuelta || mia || Boolean(vista.enviadas);
+    $("live-atras").hidden = !vuelta || esMia(vista);
     $("live-atras").title = $("live-vuelve").title = `${vuelta} (tecla de retroceso)`;
     $("live-atras").setAttribute("aria-label", vuelta);
     $("live-vuelve").hidden = !vuelta || !$("live-atras").hidden;
     $("live-vuelve").textContent = `← ${vuelta}`;
     $("live-orden").hidden = !vista.consulta;
     $("live-orden").setAttribute("aria-pressed", porFecha);
+    $("live-largos").hidden = !vista.consulta;
+    $("live-largos").setAttribute("aria-pressed", soloLargos);
     $("live-renombra").hidden = $("live-borra").hidden = !mia;
     // Poner cincuenta resultados de una busqueda en fila no tiene sentido;
     // un disco o una lista, si.
@@ -295,10 +342,15 @@
                 title="Añadir al final de la cola" aria-label="Añadir «${escapa(c.titulo)}» a la cola">＋</button>
         ${mia ? `<button class="redondo" data-saca="${i}" title="Quitar de esta lista"
                 aria-label="Quitar «${escapa(c.titulo)}» de esta lista">✕</button>` : ""}
-      </div>`).join("") || `<div class="vacio">${mia
+        ${vista.escuchar ? `<button class="redondo" data-olvida="${i}" title="Quitar de Para escuchar"
+                aria-label="Quitar «${escapa(c.titulo)}» de Para escuchar">✕</button>` : ""}
+      </div>`).join("") || `<div class="vacio">${vista.escuchar
+        ? "Aquí verás los vídeos largos que dejes a medias y los que guardes para luego."
+        : mia
         ? "Esta lista está vacía. Guarda canciones en ella desde los resultados o desde la que suena."
         : "No he encontrado canciones."}</div>`;
     pintaMusica();
+    pintaPuntos(escucha.de);
   }
 
   const asa = c => `<button class="asa" data-asa title="Arrastra para cambiar el orden"
@@ -338,6 +390,7 @@
       trozo("Ha sonado", "pasada", 0, acabada ? actual + 1 : corte) +
       (hayActual ? trozo(cola[actual].error ? "No ha sonado" : "Sonando", "suena-ahora", actual, actual + 1) : "") +
       trozo("A continuación", "venidera", actual + 1, cola.length);
+    pintaPuntos(escucha.de);
   }
 
   function enfocaActual() {
@@ -359,7 +412,14 @@
     $("live-play").setAttribute("aria-label", sonando ? "Pausar" : "Reproducir");
     $("live-play").title = sonando ? "Pausar" : "Reproducir";
     $("live-play").disabled = !cola.length;
-    $("live-prev").disabled = actual < 0;
+    const esteLargo = esLargo(c);
+    $("live-prev").disabled = esteLargo ? actual <= 0 : actual < 0;
+    $("live-menos").hidden = $("live-mas").hidden = $("live-velocidad").hidden = !esteLargo;
+    $("live-velocidad").textContent = textoVelocidad(velocidad);
+    $("live-menos").disabled = $("live-mas").disabled = cargando || !audio.hasAttribute("src");
+    if (c) mandosDeSistema(esteLargo
+      ? { previoustrack: null, nexttrack: null, seekbackward: () => salta(-15), seekforward: () => salta(30) }
+      : { previoustrack: previa, nexttrack: siguiente, seekbackward: null, seekforward: null });
     $("live-next").disabled = actual + 1 >= cola.length;
     $("live-avance").disabled = !c || cargando || !audio.hasAttribute("src");
     $("live-guarda").disabled = $("live-musica").disabled = !c;
@@ -382,7 +442,8 @@
   let moviendoAvance = false;
   function pintaAvance() {
     const total = largo();
-    const ahora = cargando || !audio.hasAttribute("src") ? 0 : Math.min(audio.currentTime, total);
+    const ahora = cargando || desdeDonde ? desdeDonde
+      : !audio.hasAttribute("src") ? 0 : Math.min(audio.currentTime, total);
     const barra = $("live-avance");
     $("live-total").textContent = total ? duracion(total) : "";
     if (moviendoAvance) return;
@@ -467,11 +528,12 @@
     while (v?.lista && !mias.some(l => l.id === v.lista)) v = v.desde;
     const l = v?.lista && mias.find(x => x.id === v.lista);
     vista = l ? { ...v, titulo: l.nombre, canciones: l.canciones }
-      : v?.enviadas ? { ...v, canciones: enviadas } : v || null;
+      : v?.enviadas ? { ...v, canciones: enviadas }
+      : v?.escuchar ? { ...v, canciones: escucha.todos() } : v || null;
     if (vista && !esMia(vista)) {
       modo = vista.modo;
       $("live-texto").value = vista.texto;
-      if (vista.consulta) porFecha = vista.porFecha;
+      if (vista.consulta) ({ porFecha, soloLargos } = vista);
     }
     marcaModo(marcaDe(vista));
     pintaVista();
@@ -480,7 +542,7 @@
 
   /* Abrir una lista mia no pierde la busqueda: la flecha vuelve a ella. Ir de una
    * lista a otra no apila vistas. */
-  const esMia = v => Boolean(v?.lista || v?.enviadas);
+  const esMia = v => Boolean(v?.lista || v?.enviadas || v?.escuchar);
   const deDondeVengo = () => (esMia(vista) ? vista.desde : vista) || null;
 
   async function buscaLive() {
@@ -507,13 +569,19 @@
   }
 
   async function buscaVideos(consulta) {
-    const d = await pide(`/api/youtube?q=${encodeURIComponent(consulta)}${porFecha ? "&orden=fecha" : ""}`);
+    const d = await pide(`/api/youtube?q=${encodeURIComponent(consulta)}${
+      porFecha ? "&orden=fecha" : ""}${soloLargos ? "&largos=true" : ""}`);
     if (d) ensena({ titulo: `«${consulta}»`, modo: "youtube", texto: consulta, clave: `youtube ${consulta}`,
-                    consulta, porFecha, canciones: d.videos.map(deYoutube) });
+                    consulta, porFecha, soloLargos, canciones: d.videos.map(deYoutube) });
   }
   $("live-orden").onclick = () => {
     porFecha = !porFecha;
     $("live-orden").setAttribute("aria-pressed", porFecha);
+    buscaVideos(vista.consulta);
+  };
+  $("live-largos").onclick = () => {
+    soloLargos = !soloLargos;
+    $("live-largos").setAttribute("aria-pressed", soloLargos);
     buscaVideos(vista.consulta);
   };
 
@@ -587,6 +655,8 @@
     if (musica) return mandaAMusica(vista.canciones[Number(musica.dataset.musica)]);
     const saca = e.target.closest("[data-saca]");
     if (saca) return cambiaLista(vista.lista, "quitar", { claves: [vista.canciones[Number(saca.dataset.saca)].clave] });
+    const olvida = e.target.closest("[data-olvida]");
+    if (olvida) return paraLuego(vista.canciones[Number(olvida.dataset.olvida)], true);
     const abre = e.target.closest("[data-abre]");
     if (abre) {
       const desde = vista;
@@ -678,7 +748,17 @@
   // -- mis listas ----------------------------------------------------------------------
 
   function pintaMias() {
-    const fija = !enviadas.length ? "" : `
+    const n = escucha.todos().length;
+    const fija = `
+      <div class="tema-live ${vista?.escuchar ? "suena-ahora" : ""}">
+        <button class="pulsa" data-escuchar ${vista?.escuchar ? `aria-current="true"` : ""}>
+          <span class="portada fija">${icono("escucha")}</span>
+          <span class="texto">
+            <span class="tema">Para escuchar</span>
+            <span class="quien">${n ? `${n} ${n === 1 ? "vídeo" : "vídeos"}` : "Vídeos largos a medias"}</span>
+          </span>
+        </button>
+      </div>` + (!enviadas.length ? "" : `
       <div class="tema-live ${vista?.enviadas ? "suena-ahora" : ""}">
         <button class="pulsa" data-enviadas ${vista?.enviadas ? `aria-current="true"` : ""}>
           <span class="portada fija">${icono("musica")}</span>
@@ -687,7 +767,7 @@
             <span class="quien">${cuantas(enviadas.length)}</span>
           </span>
         </button>
-      </div>`;
+      </div>`);
     $("live-mis-listas").innerHTML = fija + (mias.map(l => `
       <div class="tema-live ${vista?.lista === l.id ? "suena-ahora" : ""}">
         <button class="pulsa" data-mia="${l.id}" title="${escapa(l.nombre)}"
@@ -747,6 +827,11 @@
     ensena({ titulo: "Enviadas a Música", enviadas: true, entera: true, canciones: enviadas }, deDondeVengo());
   }
 
+  function abreEscuchar() {
+    dejaDeBuscar();
+    ensena({ titulo: "Para escuchar", escuchar: true, canciones: escucha.todos() }, deDondeVengo());
+  }
+
   function abreMia(id) {
     const l = mias.find(x => x.id === id);
     if (!l) return;
@@ -758,6 +843,7 @@
     const lista = e.target.closest("[data-mia]");
     if (lista) abreMia(lista.dataset.mia);
     else if (e.target.closest("[data-enviadas]")) abreEnviadas();
+    else if (e.target.closest("[data-escuchar]")) abreEscuchar();
   };
 
   $("live-nueva").onclick = () => {
@@ -811,8 +897,11 @@
     anclaMenu = ancla;
     const sola = paraGuardar.length === 1 ? paraGuardar[0].clave : "";
     const menu = $("live-menu");
+    const luego = sola && esLargo(paraGuardar[0]), yaLuego = luego && escucha.de(paraGuardar[0]);
     menu.innerHTML = `
-      <div class="rueda">${mias.map(l => {
+      <div class="rueda">${luego ? `<button data-luego ${yaLuego ? "data-esta" : ""}
+          title="${yaLuego ? "Ya está: pulsa para quitarlo" : "Vídeos largos, para luego"}">
+          <span>Para escuchar</span><i>${yaLuego ? "✓" : escucha.todos().length}</i></button>` : ""}${mias.map(l => {
         const esta = sola && l.canciones.some(c => c.clave === sola);
         return `<button data-en="${l.id}" ${esta ? "data-esta" : ""}
                   title="${esta ? "Ya está: pulsa para quitarla" : ""}">
@@ -827,7 +916,7 @@
     const b = ancla.getBoundingClientRect(), m = menu.getBoundingClientRect();
     menu.style.left = `${Math.max(8, Math.min(b.right - m.width, innerWidth - m.width - 8))}px`;
     menu.style.top = `${b.bottom + m.height + 8 < innerHeight ? b.bottom + 4 : Math.max(8, b.top - m.height - 4)}px`;
-    (menu.querySelector("[data-en]") || menu.querySelector("input")).focus();
+    (menu.querySelector("[data-luego], [data-en]") || menu.querySelector("input")).focus();
   }
 
   function cierraMenu() {
@@ -837,6 +926,12 @@
   }
 
   $("live-menu").onclick = async e => {
+    const luego = e.target.closest("[data-luego]");
+    if (luego) {
+      const [c] = paraGuardar;
+      cierraMenu();
+      return paraLuego(c, "esta" in luego.dataset);
+    }
     const boton = e.target.closest("[data-en]");
     if (!boton) return;
     const id = boton.dataset.en, canciones = paraGuardar;
@@ -998,6 +1093,7 @@
         enviadas.forEach(c => { if (enMusica.get(c.clave)?.como !== "baja") enMusica.set(c.clave, { como: "hecho" }); });
         if (vista?.enviadas) { vista.canciones = enviadas; pintaVista(); } else { pintaMias(); pintaMusica(); }
       }
+      escucha.recibe(d.escuchar);
       if (JSON.stringify(d.listas) !== JSON.stringify(mias)) recibe(d);
     }, 400);
   }
@@ -1040,6 +1136,14 @@
   $("live-play").onclick = alterna;
   $("live-next").onclick = siguiente;
   $("live-prev").onclick = previa;
+  $("live-menos").onclick = () => salta(-15);
+  $("live-mas").onclick = () => salta(30);
+  $("live-velocidad").onclick = () => {
+    velocidad = otraVelocidad(velocidad);
+    ponVelocidad(audio, cola[actual], velocidad);
+    pintaReproductor();
+    guardaAjustes({ velocidad }).catch(() => {});
+  };
 
   $("live-avance").oninput = e => {
     moviendoAvance = true;
@@ -1081,7 +1185,11 @@
   });
   audio.addEventListener("error", () => {
     // Mientras carga, de esto se ocupa suena(). Aqui es un corte a mitad.
-    if (!cargando && audio.hasAttribute("src") && cola[actual]) falla(cola[actual], "Se ha cortado la reproducción");
+    const c = cola[actual], t = audio.currentTime;
+    if (cargando || !audio.hasAttribute("src") || !c) return;
+    // En algo de horas es facil que haya un corte: se retoma por donde iba.
+    if (esLargo(c) && (c.corte === undefined || t > c.corte + 20)) { c.corte = t; return suena(actual); }
+    falla(c, "Se ha cortado la reproducción");
   });
 
   // Nunca dos cosas a la vez: el MP3 de la cola de descargas calla a Live y al reves.
@@ -1089,12 +1197,7 @@
     document.querySelectorAll("audio").forEach(a => { if (a !== e.target) a.pause(); });
   }, true);
 
-  if ("mediaSession" in navigator) {
-    const mandos = { play: alterna, pause: alterna, previoustrack: previa, nexttrack: siguiente };
-    for (const [accion, hace] of Object.entries(mandos)) {
-      try { navigator.mediaSession.setActionHandler(accion, hace); } catch { /* no la conoce */ }
-    }
-  }
+  mandosDeSistema({ play: alterna, pause: alterna });   // los demas dependen de lo que suene
 
   // -- el ancho de las columnas ---------------------------------------------------------------
 
@@ -1210,7 +1313,8 @@
     .then(d => {
       enviadas = d.en_musica;
       enviadas.forEach(c => enMusica.set(c.clave, { como: "hecho" }));
-      recibe(d); seguir = $("live-seguir").checked = d.seguir; anchos = d.anchos; aplicaAnchos(); ponLetra(d.letra);
+      escucha.recibe(d.escuchar);
+      recibe(d); seguir = $("live-seguir").checked = d.seguir; anchos = d.anchos; aplicaAnchos(); ponLetra(d.letra); velocidad = d.velocidad;
     })
     .catch(() => avisaLive("No he podido leer tus listas", true));
 })();

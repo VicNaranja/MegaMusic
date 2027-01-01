@@ -81,6 +81,9 @@ input[type=search]:focus, .hoja input:focus { outline: none; border-color: var(-
 .letras > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .letras .quien { font-size: 14px; color: var(--tenue); }
 .letras .mal, .mal { font-size: 14px; color: var(--error); white-space: normal; }
+.raya { display: block; height: 3px; margin-top: 5px; border-radius: 2px; background: var(--borde); }
+.raya[hidden], .velocidad[hidden], .mando[hidden] { display: none; }
+.raya b { display: block; height: 100%; border-radius: 2px; background: var(--acento); }
 .quien b { color: var(--ok); font-weight: 600; }
 .suena-ahora .tema { color: var(--acento); font-weight: 600; }
 .pasada { opacity: .55; }
@@ -144,6 +147,10 @@ dialog { color: var(--texto); border: 0; }
 .mandos .mando { width: 56px; height: 56px; color: var(--texto); }
 .mandos .mando svg { width: 36px; height: 36px; }
 .mandos .play { width: 72px; height: 72px; border-radius: 50%; color: #1a0c07; background: var(--acento); }
+.mandos.largos { gap: .6rem; }
+.mandos .salto { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.avance div { align-items: center; min-height: 44px; }
+.velocidad { min-width: 64px; min-height: 44px; font-size: 15px; font-weight: 600; color: var(--texto); }
 .extras { display: flex; gap: .5rem; }
 .extras > * { flex: 1; padding: 0 .3rem; font-size: 14px; }
 

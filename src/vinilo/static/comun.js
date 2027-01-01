@@ -7,8 +7,8 @@ const escapa = s => String(s ?? "").replace(/[&<>"']/g, c =>
 
 const duracion = s => {
   if (!s && s !== 0) return "";
-  const m = Math.floor(s / 60), r = Math.floor(s % 60);
-  return `${m}:${String(r).padStart(2, "0")}`;
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), dos = n => String(Math.floor(n)).padStart(2, "0");
+  return h ? `${h}:${dos(m)}:${dos(s % 60)}` : `${m}:${dos(s % 60)}`;
 };
 
 /* Hace cuanto se subio un video. YouTube lo da redondeado, asi que aqui tambien. */
@@ -32,6 +32,7 @@ const ICONOS = {
   volumen: "M3 9v6h4l5 5V4L7 9zM16.5 12A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z",
   mudo: "M3 9v6h4l5 5V4L7 9zM21 9.4 19.6 8 17 10.6 14.4 8 13 9.4l2.6 2.6L13 14.6l1.4 1.4 2.6-2.6 2.6 2.6 1.4-1.4-2.6-2.6z",
   guarda: "M14 10H3v2h11zM14 6H3v2h11zM18 14v-4h-2v4h-4v2h4v4h2v-4h4v-2zM3 16h7v-2H3z",
+  escucha: "M12 3a9 9 0 0 0-9 9v7a2 2 0 0 0 2 2h4v-8H5v-1a7 7 0 0 1 14 0v1h-4v8h4a2 2 0 0 0 2-2v-7a9 9 0 0 0-9-9z",
   musica: "M12 3v10.55A4 4 0 1 0 14 17V7h4V3z",
 };
 const icono = nombre => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONOS[nombre]}"/></svg>`;
@@ -142,3 +143,128 @@ const arrastrable = (caja, filas, { alCoger, alSoltar }) => caja.addEventListene
   addEventListener("pointerup", suelta);
   addEventListener("pointercancel", suelta);
 });
+
+// -- los videos largos, que se oyen como un podcast ------------------------------
+
+const LARGO = 20 * 60;
+const esLargo = c => Boolean(c) && !c.tags && (c.segundos || c.duracion || 0) > LARGO;
+
+const leQueda = p => {
+  if (!p?.t || !p.duracion) return "";
+  const min = Math.max(1, Math.round((p.duracion - p.t) / 60)), h = Math.floor(min / 60), m = min % 60;
+  return `${min === 1 || min === 60 ? "queda" : "quedan"} ${h ? `${h} h` : ""}${h && m ? " " : ""}${m ? `${m} min` : ""}`;
+};
+
+/* Lo que se ve en la fila de un video a medias. Se pinta aparte porque cambia
+ * mientras suena, y repintar la fila entera se tragaria clics. */
+const quedaDe = c => esLargo(c) ? `<span class="queda" data-queda="${escapa(c.clave)}"></span>` : "";
+const rayaDe = c => esLargo(c) ? `<i class="raya" data-raya="${escapa(c.clave)}" hidden><b></b></i>` : "";
+function pintaPuntos(de) {
+  document.querySelectorAll("[data-queda]").forEach(e => {
+    const queda = leQueda(de({ clave: e.dataset.queda }));
+    e.textContent = queda && ` · ${queda}`;
+  });
+  document.querySelectorAll("[data-raya]").forEach(e => {
+    const p = de({ clave: e.dataset.raya });
+    e.hidden = !p?.t;
+    if (p?.t) e.firstChild.style.width = `${Math.min(100, p.t / p.duracion * 100)}%`;
+  });
+}
+
+const VELOCIDADES = [1, 1.25, 1.5];
+const otraVelocidad = v => VELOCIDADES[(VELOCIDADES.indexOf(v) + 1) % VELOCIDADES.length];
+const textoVelocidad = v => `${String(v).replace(".", ",")}×`;
+/* Las canciones, siempre a la suya. La de fabrica tambien se cambia porque el
+ * reproductor vuelve a ella cada vez que carga algo. */
+const ponVelocidad = (audio, c, v) => {
+  audio.defaultPlaybackRate = audio.playbackRate = esLargo(c) ? v : 1;
+};
+
+const mandosDeSistema = acciones => {
+  if (!("mediaSession" in navigator)) return;
+  for (const [accion, hace] of Object.entries(acciones)) {
+    try { navigator.mediaSession.setActionHandler(accion, hace); } catch { /* no la conoce */ }
+  }
+};
+
+/* Recuerda por donde va cada video largo. La verdad esta en el Mac, y la ve
+ * tambien el otro aparato; aqui hay una copia para no tener que esperarla.
+ *
+ * `manda(accion, datos)` habla con el Mac, `vale()` dice si la posicion del audio
+ * es de fiar y `alCambiar(otras)` avisa; `otras` es si han entrado, salido o
+ * cambiado de sitio videos, y no solo el segundo por el que van. */
+function sigueElPunto({ audio, manda, vale, alCambiar }) {
+  const CADA = 15000;
+  let lista = [];
+  let enCurso = null;              // el largo que esta puesto
+  let reloj = 0, mio = 0;          // cuando se apunto aqui por ultima vez
+  const sinMandar = new Map();     // lo que el Mac aun no sabe
+
+  const de = c => lista.find(p => p.clave === c?.clave);
+  const claves = l => l.map(p => p.clave).join();
+
+  function pon(nueva) {
+    if (JSON.stringify(nueva) === JSON.stringify(lista)) return;
+    const otras = claves(nueva) !== claves(lista);
+    lista = nueva;
+    alCambiar(otras);
+  }
+
+  function recibe(nueva) {
+    const faltan = [...sinMandar.values()].filter(p =>
+      !nueva.some(n => n.clave === p.clave && n.cuando >= p.cuando));
+    pon([...faltan.filter(p => !p.fin), ...nueva.filter(n => !faltan.some(p => p.clave === n.clave))]);
+  }
+
+  async function lleva(p) {
+    try {
+      const d = await manda("punto", { cancion: ficha(p), t: p.t, cuando: p.cuando });
+      if (sinMandar.get(p.clave) === p) sinMandar.delete(p.clave);
+      recibe(d.escuchar);
+    } catch { /* se queda en sinMandar: `reintenta` lo lleva luego */ }
+  }
+
+  function apunta() {
+    if (!enCurso || !vale()) return;
+    const t = Math.round(audio.currentTime), antes = de(enCurso);
+    if (antes ? antes.t === t : t < 30) return;   // abrir y cerrar no es dejar a medias
+    reloj = Date.now();
+    mio = reloj / 1000;
+    const total = enCurso.segundos || enCurso.duracion;
+    const p = { ...ficha(enCurso), duracion: total, t, cuando: mio,
+                guardado: Boolean(antes?.guardado), fin: t >= total - 60 };
+    sinMandar.set(p.clave, p);
+    recibe(lista);
+    lleva(p);
+  }
+
+  audio.addEventListener("timeupdate", () => { if (Date.now() - reloj > CADA) apunta(); });
+  audio.addEventListener("pause", apunta);
+  audio.addEventListener("seeked", apunta);
+
+  return {
+    de, recibe, apunta,
+    todos: () => lista,
+    reintenta: () => [...sinMandar.values()].forEach(lleva),
+    /* Se pone otra cosa: apunta la de antes y dice por donde empezar esta. */
+    empieza(c) {
+      apunta();
+      enCurso = esLargo(c) ? c : null;
+      reloj = Date.now();
+      mio = reloj / 1000;
+      return enCurso ? de(c)?.t || 0 : 0;
+    },
+    deja() { apunta(); enCurso = null; },
+    /* Estando en pausa aqui, se ha seguido en el otro aparato: a donde saltar. */
+    salto() {
+      const p = enCurso && de(enCurso);
+      return p && p.cuando > mio && Math.abs(p.t - audio.currentTime) > 3 ? p.t : null;
+    },
+    async guarda(c) { recibe((await manda("guardar", ficha(c))).escuchar); },
+    async quita(c) {
+      if (enCurso?.clave === c.clave) enCurso = null;   // que no vuelva a apuntarse solo
+      sinMandar.delete(c.clave);
+      recibe((await manda("quitar", { claves: [c.clave] })).escuchar);
+    },
+  };
+}

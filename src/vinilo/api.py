@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from concurrent.futures import ThreadPoolExecutor
 
-from . import buscador, config, deezer, listas as mis_listas, live, movil, naming, spotify, tagger
+from . import buscador, config, deezer, escuchar, listas as mis_listas, live, movil, naming, spotify, tagger
 from .jobs import Manager
 from .resolver import resolve as resolve_url
 
@@ -92,6 +92,14 @@ class ClavesRequest(BaseModel):
     claves: list[str]
 
 
+class PuntoRequest(BaseModel):
+    """Por que segundo va un video largo, y a que hora se oyo."""
+
+    cancion: CancionLive
+    t: float
+    cuando: float
+
+
 class ResolveRequest(BaseModel):
     url: str
     # El usuario ha pedido expresamente expandir el mix que traia la URL.
@@ -132,6 +140,7 @@ class SettingsRequest(BaseModel):
     # Ancho en px de las columnas laterales de Live; {} vuelve a los de fabrica.
     anchos: dict[str, float] | None = None
     letra: float | None = None  # 1 es el tamano normal
+    velocidad: float | None = None  # solo la de los videos largos
 
 
 class MoveRequest(BaseModel):
@@ -287,11 +296,13 @@ def _empareja(canciones: list[dict], avisa) -> list[dict]:
 
 
 @app.get("/api/youtube")
-async def busca_youtube(q: str, cuantos: int = 50, orden: str = "") -> dict:
+async def busca_youtube(q: str, cuantos: int = 50, orden: str = "", largos: bool = False) -> dict:
     """Busqueda libre en YouTube: lo que devuelva, para elegir a ojo."""
     try:
         if orden == "fecha":
-            videos = await asyncio.to_thread(buscador.busca_recientes, q)
+            videos = await asyncio.to_thread(buscador.busca_recientes, q, largos=largos)
+        elif largos:
+            videos = await asyncio.to_thread(buscador.busca_largos, q)
         else:
             videos = await asyncio.to_thread(buscador.busca_libre, q, cuantos)
     except Exception as error:
@@ -663,7 +674,33 @@ async def lee_listas() -> dict:
     ajustes = config.load_settings()
     return {"listas": mis_listas.todas(), "seguir": ajustes.get("seguir") is True,
             "anchos": ajustes.get("anchos") or {}, "letra": ajustes.get("letra") or 1,
-            "en_musica": mis_listas.en_musica()}
+            "velocidad": ajustes.get("velocidad") or 1,
+            "en_musica": mis_listas.en_musica(), "escuchar": escuchar.todo()}
+
+
+def _con_escuchar(hace, *datos) -> dict:
+    """Como `_con_listas`, para lo que esta a medias."""
+    try:
+        hace(*datos)
+    except OSError as error:
+        raise HTTPException(500, f"No he podido guardarlo: {error}")
+    manager.emit("listas")
+    return {"escuchar": escuchar.todo()}
+
+
+@app.post("/api/live/escuchar/punto")
+async def apunta_punto(request: PuntoRequest) -> dict:
+    return _con_escuchar(escuchar.apunta, request.cancion.model_dump(), request.t, request.cuando)
+
+
+@app.post("/api/live/escuchar/guardar")
+async def guarda_para_luego(request: CancionLive) -> dict:
+    return _con_escuchar(escuchar.guarda, request.model_dump())
+
+
+@app.post("/api/live/escuchar/quitar")
+async def quita_para_luego(request: ClavesRequest) -> dict:
+    return _con_escuchar(escuchar.quita, request.claves)
 
 
 @app.post("/api/live/listas")
