@@ -50,9 +50,9 @@
 
 /* -- columna 1: mis listas ------------------------------------------------ */
 .live-marca { padding: 1.1rem 1rem .9rem; border-bottom: 1px solid var(--borde); }
-.live-marca .logo { font-size: clamp(1rem, 9.5cqw, 1.9rem); margin: 0 0 .9rem; }
-.live-ir { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
-.live-ir .redondo { margin: 0 -.3rem 0 0; }
+.live-titulo { display: flex; align-items: center; justify-content: space-between; gap: .4rem; margin-bottom: .7rem; }
+.live-marca .logo { font-size: clamp(.9rem, min(9.5cqw, 14cqw - 10px), 1.9rem); margin: 0; }
+.live-titulo .redondo { flex: none; margin: 0 -.3rem 0 0; }
 .live .vacio { padding: 2rem 1.2rem; font-size: calc(13px * var(--letra)); }
 
 /* -- columna 2: buscar y elegir ------------------------------------------- */
