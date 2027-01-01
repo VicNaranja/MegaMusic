@@ -31,7 +31,7 @@
   let busqueda = 0;
   let mias = [];                  // mis listas, tal como estan en el servidor
   let enviadas = [];              // las que ya han llegado a Musica, la ultima primero
-  let programas = [];             // los podcasts que se siguen, con lo que traen nuevo
+  let siguiendo = [];             // los podcasts y canales que se siguen, con lo que traen nuevo
   const enMusica = new Map();     // clave -> como va su viaje a la app Musica
   const descargas = new Map();    // id en la cola de descargas -> clave
 
@@ -265,7 +265,9 @@
       <span class="portada">${img(c.portada, 120)}${icono(ahora ? "volumen" : "suena")}</span>
       <span class="texto">
         <span class="tema">${!ahora && c.nuevo ? `<span class="nuevos">Nuevo · </span>` : ""}${escapa(c.titulo)}</span>
-        <span class="quien">${escapa(c.artista)}${c.album ? " · " + escapa(c.album) : ""}${!ahora && c.subido ? " · " + hace(c.subido) : ""}${quedaDe(c)}</span>
+        <span class="quien">${c.canal && !c.id && vista.fuente?.id !== c.canal
+          ? `<span class="canal" data-canal="${escapa(c.canal)}" title="Ver los vídeos de este canal">${escapa(c.artista)}</span>`
+          : escapa(c.artista)}${c.album ? " · " + escapa(c.album) : ""}${!ahora && c.subido ? " · " + hace(c.subido) : ""}${quedaDe(c)}</span>
         ${rayaDe(c)}
         ${c.error ? `<span class="mal">${escapa(c.error)}</span>` : ""}
       </span>
@@ -289,8 +291,10 @@
     const n = vista.canciones?.length;
     $("live-cuenta").textContent = vista.consulta ? `${n} ${n === 1 ? "vídeo" : "vídeos"}`
       : vista.escuchar ? (n ? cuantosQuedan(n) : "")
-      : vista.programa ? cuantosEpisodios(n)
+      : vista.fuente ? (vista.fuente.tipo === "podcasts" ? cuantosEpisodios(n) : "")
+      : vista.siguiendo ? ""
       : vista.tipo === "podcasts" ? `${vista.grupos.length} ${vista.grupos.length === 1 ? "programa" : "programas"}`
+      : vista.tipo === "canales" ? `${vista.grupos.length} ${vista.grupos.length === 1 ? "canal" : "canales"}`
       : vista.canciones ? cuantas(n)
       : vista.grupos ? `${vista.grupos.length} ${vista.tipo}` : "";
     const { desde } = vista;
@@ -305,12 +309,14 @@
     $("live-vuelve").textContent = `← ${vuelta}`;
     $("live-orden").hidden = !vista.consulta;
     $("live-orden").setAttribute("aria-pressed", porFecha);
-    $("live-largos").hidden = !vista.consulta;
-    $("live-largos").setAttribute("aria-pressed", soloLargos);
-    $("live-sigue").hidden = !vista.programa;
+    const canal = vista.fuente?.tipo === "canales";
+    $("live-largos").hidden = !vista.consulta && !canal;
+    $("live-largos").setAttribute("aria-pressed", canal ? vista.largos : soloLargos);
+    $("live-sigue").hidden = !vista.fuente;
     $("live-sigue").setAttribute("aria-pressed", Boolean(vista.sigue));
     $("live-sigue").textContent = vista.sigue ? "✓ Siguiendo" : "Seguir";
-    $("live-programas").hidden = vista.tipo !== "podcasts" || Boolean(vista.mios);
+    $("live-programas").hidden = !MIOS[vista.tipo] || Boolean(vista.mios);
+    $("live-programas").textContent = MIOS[vista.tipo]?.titulo;
     $("live-renombra").hidden = $("live-borra").hidden = !mia;
     // Poner cincuenta resultados de una busqueda en fila no tiene sentido;
     // un disco o una lista, si.
@@ -335,11 +341,8 @@
             <span class="tema">${escapa(g.titulo)}</span>
             <span class="quien">${escapa(g.autor)}${nuevosDe(g)}</span>
           </span>
-          <span class="dur">${vista.tipo === "podcasts" ? cuantosEpisodios(g.temas) : `${g.temas} temas`}</span>
-        </button></div>`).join("") || `<div class="vacio">${vista.mios
-          ? "Busca un programa por su nombre y pulsa Seguir: aquí verás cuándo saca episodios nuevos."
-          : vista.tipo === "podcasts" ? "No hay ningún programa con ese nombre. Los que solo están en Spotify no salen."
-          : "No hay nada con ese nombre."}</div>`;
+          <span class="dur">${g.tipo === "canales" ? "" : g.tipo ? cuantosEpisodios(g.temas) : `${g.temas} temas`}</span>
+        </button></div>`).join("") || `<div class="vacio">${SIN_GRUPOS(vista)}</div>`;
       return;
     }
     const sonando = cola[actual]?.clave;
@@ -358,10 +361,13 @@
                 aria-label="Quitar «${escapa(c.titulo)}» de Para escuchar">✕</button>` : ""}
       </div>`).join("") || `<div class="vacio">${vista.escuchar
         ? NADA_QUE_ESCUCHAR
-        : vista.programa ? "Este programa no tiene episodios que se puedan escuchar aquí."
+        : vista.largos ? SIN_LARGOS(vista)
+        : vista.fuente ? "No tiene nada que se pueda escuchar aquí."
         : mia
         ? "Esta lista está vacía. Guarda canciones en ella desde los resultados o desde la que suena."
         : "No he encontrado canciones."}</div>`;
+    if (vista.hasta) $("live-resultados").insertAdjacentHTML("beforeend",
+      `<div class="ver-mas"><button class="secundario" data-mas-videos>Ver más</button></div>`);
     pintaMusica();
     pintaPuntos(escucha.de);
   }
@@ -421,6 +427,8 @@
     $("live-portada").innerHTML = c ? img(c.portada, 250) : "";
     $("live-tema").textContent = c ? c.titulo : "Nada sonando";
     $("live-quien").textContent = c ? c.artista : "Pulsa una canción para empezar";
+    $("live-quien").classList.toggle("canal", Boolean(c?.canal));
+    $("live-quien").title = c?.canal ? "Ver los vídeos de este canal" : "";
     $("live-play").innerHTML = icono(sonando ? "pausa" : "suena");
     $("live-play").setAttribute("aria-label", sonando ? "Pausar" : "Reproducir");
     $("live-play").title = sonando ? "Pausar" : "Reproducir";
@@ -479,6 +487,7 @@
     listas: "Busca listas de otros («verano 2026»)",
     youtube: "Busca en YouTube o pega una URL",
     podcasts: "Busca un programa por su nombre",
+    canales: "Busca un canal de YouTube por su nombre",
     "radio-youtube": "Una canción o un artista, y YouTube sigue",
     "radio-deezer": "Un artista, y Deezer mezcla parecidos",
   };
@@ -546,7 +555,7 @@
     vista = l ? { ...v, titulo: l.nombre, canciones: l.canciones }
       : v?.enviadas ? { ...v, canciones: enviadas }
       : v?.escuchar ? { ...v, canciones: escucha.todos() }
-      : v?.mios ? { ...v, grupos: programas } : v || null;
+      : v?.mios ? { ...v, grupos: misGrupos(v, siguiendo) } : v || null;
     if (vista && !esMia(vista)) {
       modo = vista.modo;
       $("live-texto").value = vista.texto;
@@ -559,12 +568,12 @@
 
   /* Abrir una lista mia no pierde la busqueda: la flecha vuelve a ella. Ir de una
    * lista a otra no apila vistas. */
-  const esMia = v => Boolean(v?.lista || v?.enviadas || v?.escuchar);
+  const esMia = v => Boolean(v?.lista || v?.enviadas || v?.escuchar || v?.siguiendo);
   const deDondeVengo = () => (esMia(vista) ? vista.desde : vista) || null;
 
   async function buscaLive() {
     const texto = $("live-texto").value.trim();
-    if (!texto) { if (modo === "podcasts") misProgramas(); return; }
+    if (!texto) { if (MIOS[modo]) misSeguidos(modo); return; }
     if (PARECE_URL.test(texto)) {
       const d = await pide("/api/resolve", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -597,6 +606,7 @@
     buscaVideos(vista.consulta);
   };
   $("live-largos").onclick = () => {
+    if (vista.fuente) return abreFuente(vista.fuente.tipo, vista.fuente.id, vista.desde || null, !vista.largos);
     soloLargos = !soloLargos;
     $("live-largos").setAttribute("aria-pressed", soloLargos);
     buscaVideos(vista.consulta);
@@ -624,49 +634,71 @@
       $("live-texto").select();
       return ensena({ ...TEMAS, clave: "generos" });
     }
-    if (modo === "podcasts" && otraVez) return misProgramas();
+    if (MIOS[modo] && otraVez) return misSeguidos(modo);
     buscaLive();   // con algo ya escrito, cambiar de pestana es buscarlo ahi
   };
 
-  // -- podcasts ---------------------------------------------------------------------
+  // -- podcasts y canales -------------------------------------------------------------
 
-  function recibeProgramas(d) {
-    programas = d.listas;
-    const n = programas.filter(p => p.nuevos).length;
-    const pestana = $("live-modos").querySelector(`[data-modo-live="podcasts"]`);
-    pestana.classList.toggle("con-nuevos", n > 0);
-    pestana.title = n ? "Hay episodios nuevos" : "";
-    if (vista?.mios && JSON.stringify(vista.grupos) !== JSON.stringify(programas)) {
-      vista.grupos = programas;
-      pintaVista();
+  function recibeSiguiendo(d) {
+    siguiendo = d.listas;
+    for (const tipo of Object.keys(MIOS)) {
+      const hay = siguiendo.some(g => g.tipo === tipo && g.nuevos);
+      const pestana = $("live-modos").querySelector(`[data-modo-live="${tipo}"]`);
+      pestana.classList.toggle("con-nuevos", hay);
+      pestana.title = !hay ? "" : tipo === "podcasts" ? "Hay episodios nuevos" : "Hay vídeos nuevos";
     }
+    const grupos = vista?.mios && misGrupos(vista, siguiendo);
+    if (grupos && JSON.stringify(vista.grupos) !== JSON.stringify(grupos)) {
+      vista.grupos = grupos;
+      pintaVista();
+    } else pintaMias();
   }
-  const miraProgramas = () => fetch("/api/podcasts/mios")
-    .then(r => r.ok ? r.json() : Promise.reject()).then(recibeProgramas).catch(() => {});
+  const miraSiguiendo = () => fetch("/api/siguiendo")
+    .then(r => r.ok ? r.json() : Promise.reject()).then(recibeSiguiendo).catch(() => {});
 
-  /* Se ensena lo que se sabia y se pone al dia en cuanto contestan los programas. */
-  function misProgramas() {
+  /* Se ensena lo que se sabia y se pone al dia en cuanto contesten. */
+  function misSeguidos(tipo) {
     dejaDeBuscar();
     $("live-texto").value = "";
-    modo = "podcasts";
-    ensena({ ...TUS_PROGRAMAS, grupos: programas });
-    miraProgramas();
+    modo = tipo;
+    ensena({ ...MIOS[tipo], modo: tipo, grupos: misGrupos(MIOS[tipo], siguiendo) });
+    miraSiguiendo();
   }
 
-  async function abrePrograma(id, desde) {
-    const d = await pide(`/api/podcasts/${id}`);
+  /* Un programa con sus episodios, o un canal con sus videos. */
+  async function abreFuente(tipo, id, desde, largos = false) {
+    const d = await pide(`/api/${tipo}/${id}${largos ? "?largos=true" : ""}`);
     if (!d) return;
-    ensena({ titulo: d.titulo, clave: `programa ${id}`, modo: "podcasts", texto: desde?.modo === "podcasts" ? desde.texto : "",
-             programa: id, sigue: d.sigue, canciones: d.canciones.map(deEpisodio) }, desde);
-    if (d.sigue) miraProgramas();   // ya se han visto: que se quite el aviso
+    ensena({ titulo: d.titulo, clave: `${tipo} ${id}`, modo: tipo, fuente: { tipo, id }, sigue: d.sigue,
+             largos, hasta: d.hasta, canciones: deFuente(tipo, d) }, desde);
+    if (d.sigue) miraSiguiendo();   // ya se han visto: que se quite el aviso
   }
 
-  $("live-programas").onclick = misProgramas;
+  async function masVideos(boton) {
+    const v = vista;
+    boton.disabled = true;
+    boton.textContent = "Buscando…";
+    const d = await pide(`/api/canales/${v.fuente.id}?desde=${v.hasta}${v.largos ? "&largos=true" : ""}`);
+    if (d) {
+      const hay = new Set(v.canciones.map(c => c.clave));   // si ha subido algo mientras tanto, se corren
+      v.canciones = [...v.canciones, ...deFuente("canales", d).filter(c => !hay.has(c.clave))];
+      v.hasta = d.hasta;
+    }
+    if (vista !== v) return;
+    const alto = $("live-resultados").scrollTop;
+    pintaVista();
+    $("live-resultados").scrollTop = alto;
+  }
+
+  const abreCanal = id => abreFuente("canales", id, deDondeVengo());
+
+  $("live-programas").onclick = () => misSeguidos(vista.tipo);
   $("live-sigue").onclick = async () => {
     const v = vista, sigue = !v.sigue;
     $("live-sigue").disabled = true;
     try {
-      recibeProgramas(await manda(`/api/podcasts/${v.programa}/seguir`, { sigue }));
+      recibeSiguiendo(await manda(`/api/${v.fuente.tipo}/${v.fuente.id}/seguir`, { sigue }));
       v.sigue = sigue;
       avisaLive(sigue ? `Sigues «${v.titulo}»` : `Ya no sigues «${v.titulo}»`);
     } catch (error) { avisaLive(error.message, true); }
@@ -709,6 +741,10 @@
   });
 
   $("live-resultados").onclick = async e => {
+    const canal = e.target.closest("[data-canal]");
+    if (canal) return abreCanal(canal.dataset.canal);
+    const masSuyos = e.target.closest("[data-mas-videos]");
+    if (masSuyos) return masVideos(masSuyos);
     const tema = e.target.closest("[data-tema]");
     if (tema) {
       $("live-texto").value = tema.dataset.tema;
@@ -726,7 +762,7 @@
     if (abre) {
       const desde = vista;
       const grupo = vista.grupos[Number(abre.dataset.abre)];
-      if (desde.tipo === "podcasts") return abrePrograma(grupo.id, desde);
+      if (grupo.tipo) return abreFuente(grupo.tipo, grupo.id, desde);
       const d = await pide(`/api/${desde.tipo}/${grupo.id}`);
       if (d) ensena({ titulo: d.titulo, modo: desde.modo, texto: desde.texto, entera: true,
                       canciones: d.canciones.map(deCatalogo) }, desde);
@@ -824,7 +860,16 @@
             <span class="quien">${cuantosQuedan(n)}</span>
           </span>
         </button>
-      </div>` + (!enviadas.length ? "" : `
+      </div>` + (!siguiendo.length ? "" : `
+      <div class="tema-live ${vista?.siguiendo ? "suena-ahora" : ""}">
+        <button class="pulsa" data-siguiendo ${vista?.siguiendo ? `aria-current="true"` : ""}>
+          <span class="portada fija">${icono("sigue")}</span>
+          <span class="texto">
+            <span class="tema">Siguiendo</span>
+            <span class="quien">${cuantosSigo(siguiendo)}</span>
+          </span>
+        </button>
+      </div>`) + (!enviadas.length ? "" : `
       <div class="tema-live ${vista?.enviadas ? "suena-ahora" : ""}">
         <button class="pulsa" data-enviadas ${vista?.enviadas ? `aria-current="true"` : ""}>
           <span class="portada fija">${icono("musica")}</span>
@@ -898,6 +943,12 @@
     ensena({ titulo: "Para escuchar", escuchar: true, canciones: escucha.todos() }, deDondeVengo());
   }
 
+  function abreSiguiendo() {
+    dejaDeBuscar();
+    ensena({ ...SIGUIENDO, grupos: siguiendo }, deDondeVengo());
+    miraSiguiendo();
+  }
+
   function abreMia(id) {
     const l = mias.find(x => x.id === id);
     if (!l) return;
@@ -910,6 +961,7 @@
     if (lista) abreMia(lista.dataset.mia);
     else if (e.target.closest("[data-enviadas]")) abreEnviadas();
     else if (e.target.closest("[data-escuchar]")) abreEscuchar();
+    else if (e.target.closest("[data-siguiendo]")) abreSiguiendo();
   };
 
   $("live-nueva").onclick = () => {
@@ -1172,7 +1224,7 @@
 
   $("live-relacionadas").onclick = async () => {
     const c = cola[actual];
-    if (c.audio) return abrePrograma(programaDe(c), deDondeVengo());
+    if (c.audio) return abreFuente("podcasts", programaDe(c), deDondeVengo());
     const mio = ++busqueda;   // si mientras tanto se busca otra cosa, manda esa
     buscandoMix = true;
     $("live-buscando").hidden = true;
@@ -1203,6 +1255,7 @@
   // -- los mandos -----------------------------------------------------------------------
 
   $("live-play").onclick = alterna;
+  $("live-quien").onclick = () => { if (cola[actual]?.canal) abreCanal(cola[actual].canal); };
   $("live-next").onclick = siguiente;
   $("live-prev").onclick = previa;
   $("live-menos").onclick = () => salta(-15);
@@ -1386,6 +1439,6 @@
       recibe(d); seguir = $("live-seguir").checked = d.seguir; anchos = d.anchos; aplicaAnchos(); ponLetra(d.letra); velocidad = d.velocidad;
     })
     .catch(() => avisaLive("No he podido leer tus listas", true));
-  miraProgramas();
-  setInterval(miraProgramas, 30 * 60 * 1000);
+  miraSiguiendo();
+  setInterval(miraSiguiendo, 30 * 60 * 1000);
 })();

@@ -127,6 +127,7 @@ def normaliza(entrada: dict) -> dict:
         "uploader": entrada.get("uploader") or entrada.get("channel") or "",
         "duration": entrada.get("duration"),
         "subido": entrada.get("timestamp"),
+        "canal": entrada.get("channel_id") or "",
     }
 
 
@@ -195,7 +196,8 @@ def busca_libre(consulta: str, cuantos: int = 50) -> list[dict]:
         return []
     with YoutubeDL(VER_OPTS) as ydl:
         resultado = ydl.extract_info(f"ytsearch{cuantos}:{consulta}", download=False)
-    return [normaliza(e) for e in (resultado.get("entries") or []) if e and e.get("id")]
+    # A veces se cuela el propio canal: los videos tienen un id de once letras.
+    return [normaliza(e) for e in (resultado.get("entries") or []) if e and len(e.get("id") or "") == 11]
 
 
 def busca(artista: str, titulo: str, segundos: float | None = None) -> dict | None:

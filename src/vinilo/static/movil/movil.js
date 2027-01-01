@@ -13,11 +13,12 @@
   let seguir = false;
   let desdeDonde = 0;          // segundo por el que seguir al cargar
 
-  let pagina = "buscar", modo = "canciones", busqueda = 0, porFecha = false, soloLargos = false;
+  let pagina = "buscar", modo = "canciones", porFecha = false, soloLargos = false;
   let velocidad = 1;           // la de los videos largos
   const vistas = { buscar: null, mias: null };   // `vista.desde` es a donde se vuelve
+  const busquedas = { buscar: 0, mias: 0 };      // para ignorar lo que llega cuando ya se ha pedido otra cosa
   let mias = [], enviadas = [], leidas = false;
-  let programas = [];          // los podcasts que se siguen, con lo que traen nuevo
+  let siguiendo = [];          // los podcasts y canales que se siguen, con lo que traen nuevo
   const enMusica = new Map();  // clave -> como va su viaje a la app Musica del Mac
 
   // -- hablar con el Mac -----------------------------------------------------
@@ -331,24 +332,22 @@
       return;
     }
     if (v.grupos) {
-      const pod = v.tipo === "podcasts";
-      caja.innerHTML = cabeza(v, pod && !v.mios ? `<button class="secundario" data-programas>Tus programas</button>` : "") + (v.grupos.map((g, i) => `
+      caja.innerHTML = cabeza(v, MIOS[v.tipo] && !v.mios ? `<button class="secundario" data-programas>${MIOS[v.tipo].titulo}</button>` : "") + (v.grupos.map((g, i) => `
         <div class="fila"><button class="pulsa" data-abre="${i}">
           <span class="portada">${img(g.portada, 120)}</span>
           <span class="letras"><span class="tema">${escapa(g.titulo)}</span>
-            <span class="quien">${escapa(g.autor)}${!pod ? ` · ${g.temas} temas` : nuevosDe(g) || ` · ${cuantosEpisodios(g.temas)}`}</span></span>
-        </button></div>`).join("") || `<div class="vacio">${v.mios
-          ? "Busca un programa por su nombre y toca Seguir: aquí verás cuándo saca episodios nuevos."
-          : pod ? "No hay ningún programa con ese nombre. Los que solo están en Spotify no salen."
-          : "No hay nada con ese nombre."}</div>`);
+            <span class="quien">${escapa(g.autor)}${!g.tipo ? ` · ${g.temas} temas` : nuevosDe(g) || (g.tipo === "podcasts" ? ` · ${cuantosEpisodios(g.temas)}` : "")}</span></span>
+        </button></div>`).join("") || `<div class="vacio">${SIN_GRUPOS(v)}</div>`);
       return;
     }
     const sonando = cola[actual]?.clave;
     const mas = v.lista ? `<button class="mando" data-opciones aria-label="Opciones de la lista">⋯</button>`
-      : v.programa ? `<button class="secundario" data-sigue aria-pressed="${v.sigue}">${v.sigue ? "✓ Siguiendo" : "Seguir"}</button>` : "";
+      : v.fuente ? `<button class="secundario" data-sigue aria-pressed="${v.sigue}">${v.sigue ? "✓ Siguiendo" : "Seguir"}</button>` : "";
     caja.innerHTML = cabeza(v, mas) + (v.consulta ? `<div class="acciones">
         <button class="secundario" data-orden aria-pressed="${porFecha}">Más recientes</button>
         <button class="secundario" data-largos aria-pressed="${soloLargos}">Solo largos</button></div>` : "") +
+      (v.fuente?.tipo === "canales" ? `<div class="acciones">
+        <button class="secundario" data-largos aria-pressed="${v.largos}">Solo largos</button></div>` : "") +
       (v.entera && v.canciones.length ? `<p class="cuenta">${cuantas(v.canciones.length)}</p>
         <div class="acciones"><button class="principal" data-todo>Reproducir</button>
         <button class="secundario" data-todo-cola>A la cola</button></div>` : "") +
@@ -356,8 +355,9 @@
         dato: `data-suena="${i}"`, clase: c.clave === sonando ? "suena-ahora" : "",
         extra: `<button class="mando" data-mas="${i}" ${c.sinVideo ? "disabled" : ""} aria-label="Opciones de «${escapa(c.titulo)}»">⋯</button>`,
       })).join("") || `<div class="vacio">${v.escuchar
-        ? NADA_QUE_ESCUCHAR : v.programa ? "Este programa no tiene episodios que se puedan escuchar aquí." : v.lista
-        ? "Esta lista está vacía. Guarda canciones en ella con el botón ⋯." : "No he encontrado canciones."}</div>`);
+        ? NADA_QUE_ESCUCHAR : v.largos ? SIN_LARGOS(v) : v.fuente ? "No tiene nada que se pueda escuchar aquí." : v.lista
+        ? "Esta lista está vacía. Guarda canciones en ella con el botón ⋯." : "No he encontrado canciones."}</div>`) +
+      (v.hasta ? `<div class="acciones"><button class="secundario" data-mas-videos>Ver más</button></div>` : "");
     pintaPuntos(escucha.de);
   }
 
@@ -369,6 +369,7 @@
     return `<header class="cabeza"><h1>Mis listas</h1><button class="secundario" data-nueva>Nueva</button></header>` +
       entrada("data-escuchar", icono("escucha"), "Para escuchar", n,
         cuantosQuedan(n)) +
+      (siguiendo.length ? entrada("data-siguiendo", icono("sigue"), "Siguiendo", 0, cuantosSigo(siguiendo)) : "") +
       (enviadas.length ? entrada("data-enviadas", icono("musica"), "Enviadas a Música", enviadas.length) : "") +
       (mias.map(l => entrada(`data-mia="${l.id}"`, img(l.canciones.find(c => c.portada)?.portada, 120), l.nombre, l.canciones.length)).join("") ||
         (leidas ? `<div class="vacio">Todavía no tienes ninguna. Las que crees aquí también salen en el Mac.</div>` : ""));
@@ -462,7 +463,7 @@
 
   function ve(a) {
     // Tocar la pestana en la que ya se esta lleva a su principio.
-    if (a === pagina && a === "mias" && vistas.mias) { vistas.mias = null; pintaVista("mias"); }
+    if (a === pagina && a === "mias") { busquedas.mias++; vistas.mias = null; pintaVista("mias"); }
     pagina = a;
     for (const p of ["buscar", "mias", "cola"]) $(`pag-${p}`).hidden = p !== a;
     document.querySelectorAll("#pestanas button").forEach(b =>
@@ -477,22 +478,22 @@
 
   function ensena(cual, v) { vistas[cual] = v; pintaVista(cual); $(`ver-${cual}`).scrollTop = 0; }
 
-  async function carga(tarea) {
-    const mio = ++busqueda;
-    $("ver-buscar").innerHTML = `<div class="espera" role="status" aria-label="Buscando"></div>`;
+  async function carga(tarea, cual = "buscar") {
+    const mio = ++busquedas[cual];
+    $(`ver-${cual}`).innerHTML = `<div class="espera" role="status" aria-label="Buscando"></div>`;
     try {
       const v = await tarea();
-      if (mio === busqueda) ensena("buscar", v);
+      if (mio === busquedas[cual]) ensena(cual, v);
     } catch (error) {
-      if (mio !== busqueda) return;
-      pintaVista("buscar");   // lo que habia antes
+      if (mio !== busquedas[cual]) return;
+      pintaVista(cual);   // lo que habia antes
       avisa(error.message, true);
     }
   }
 
   function busca() {
     const texto = $("texto").value.trim(), tipo = modo;
-    if (!texto) { if (tipo === "podcasts") misProgramas(); return; }
+    if (!texto) { if (MIOS[tipo]) misSeguidos(tipo); return; }
     if (PARECE_URL.test(texto)) return avisa("Los enlaces se pegan en el Mac. Aquí, busca por nombre.", true);
     $("texto").blur();   // esconde el teclado
     if (tipo === "youtube") return buscaVideos(texto);
@@ -513,36 +514,66 @@
     });
   }
 
-  // -- podcasts ---------------------------------------------------------------------------------
+  // -- podcasts y canales ------------------------------------------------------------------------
 
-  function recibeProgramas(d) {
-    programas = d.listas;
-    $("modos").querySelector(`[data-modo="podcasts"]`).classList.toggle("con-nuevos", programas.some(p => p.nuevos));
-    const v = vistas.buscar;
-    if (v?.mios && JSON.stringify(v.grupos) !== JSON.stringify(programas)) { v.grupos = programas; pintaVista("buscar"); }
+  function recibeSiguiendo(d) {
+    siguiendo = d.listas;
+    for (const tipo of Object.keys(MIOS)) $("modos").querySelector(`[data-modo="${tipo}"]`)
+      .classList.toggle("con-nuevos", siguiendo.some(g => g.tipo === tipo && g.nuevos));
+    for (const cual of ["buscar", "mias"]) {
+      const v = vistas[cual], grupos = v?.mios && misGrupos(v, siguiendo);
+      if (grupos && JSON.stringify(v.grupos) !== JSON.stringify(grupos)) { v.grupos = grupos; pintaVista(cual); }
+    }
+    if (!vistas.mias) pintaVista("mias");
   }
-  const miraProgramas = () => pide("api/podcasts/mios").then(recibeProgramas).catch(() => {});
+  const miraSiguiendo = () => pide("api/siguiendo").then(recibeSiguiendo).catch(() => {});
 
-  /* Se ensena lo que se sabia y se pone al dia en cuanto contestan los programas. */
-  function misProgramas() {
-    busqueda++;
+  /* Se ensena lo que se sabia y se pone al dia en cuanto contesten. */
+  function misSeguidos(tipo) {
+    busquedas.buscar++;
     $("texto").value = "";
-    ensena("buscar", { ...TUS_PROGRAMAS, grupos: programas });
-    miraProgramas();
+    ensena("buscar", { ...MIOS[tipo], grupos: misGrupos(MIOS[tipo], siguiendo) });
+    miraSiguiendo();
   }
 
-  function abrePrograma(id, desde) {
+  /* Un programa con sus episodios, o un canal con sus videos. */
+  function abreFuente(tipo, id, desde, cual = "buscar", largos = false) {
     carga(async () => {
-      const d = await pide(`api/podcasts/${id}`);
-      if (d.sigue) miraProgramas();   // ya se han visto: que se quite el aviso
-      return { titulo: d.titulo, programa: id, sigue: d.sigue, canciones: d.canciones.map(deEpisodio), desde };
-    });
+      const d = await pide(`api/${tipo}/${id}${largos ? "?largos=true" : ""}`);
+      if (d.sigue) miraSiguiendo();   // ya se han visto: que se quite el aviso
+      return { titulo: d.titulo, fuente: { tipo, id }, sigue: d.sigue, largos, hasta: d.hasta,
+               canciones: deFuente(tipo, d), desde };
+    }, cual);
+  }
+
+  /* Se abre en la pestana en la que se esta, para que la flecha vuelva a lo de antes. */
+  function abreCanal(id) {
+    const cual = pagina === "mias" ? "mias" : "buscar";
+    if (pagina !== cual) ve(cual);
+    const antes = vistas[cual];
+    abreFuente("canales", id, antes?.fuente?.id === id ? antes.desde : antes, cual);
+  }
+
+  async function masVideos(cual, boton) {
+    const v = vistas[cual];
+    boton.disabled = true;
+    boton.textContent = "Buscando…";
+    try {
+      const d = await pide(`api/canales/${v.fuente.id}?desde=${v.hasta}${v.largos ? "&largos=true" : ""}`);
+      const hay = new Set(v.canciones.map(c => c.clave));   // si ha subido algo mientras tanto, se corren
+      v.canciones = [...v.canciones, ...deFuente("canales", d).filter(c => !hay.has(c.clave))];
+      v.hasta = d.hasta;
+    } catch (error) { avisa(error.message, true); }
+    if (vistas[cual] !== v) return;
+    const caja = $(`ver-${cual}`), alto = caja.scrollTop;
+    pintaVista(cual);
+    caja.scrollTop = alto;
   }
 
   async function sigueA(v, boton) {
     boton.disabled = true;
     try {
-      recibeProgramas(await pide(`api/podcasts/${v.programa}/seguir`, { sigue: !v.sigue }));
+      recibeSiguiendo(await pide(`api/${v.fuente.tipo}/${v.fuente.id}/seguir`, { sigue: !v.sigue }));
       v.sigue = !v.sigue;
       avisa(v.sigue ? `Sigues «${v.titulo}»` : `Ya no sigues «${v.titulo}»`);
     } catch (error) { avisa(error.message, true); }
@@ -554,7 +585,7 @@
   $("buscador").onsubmit = e => { e.preventDefault(); busca(); };
 
   const PISTAS = {
-    podcasts: "Busca un programa por su nombre",
+    podcasts: "Busca un programa por su nombre", canales: "Busca un canal por su nombre",
     canciones: "Busca una canción o un artista", temas: "Un género, una época, un ambiente…",
     discos: "Busca un disco", listas: "Busca listas de otros", youtube: "Busca en YouTube",
     "radio-youtube": "Una canción o un artista", "radio-deezer": "Un artista",
@@ -567,26 +598,37 @@
     $("modos").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
     b.scrollIntoView({ inline: "center", block: "nearest" });
     $("texto").placeholder = PISTAS[modo];
-    if (modo === "temas") { busqueda++; return ensena("buscar", TEMAS); }
-    if (modo === "podcasts" && (otraVez || !$("texto").value.trim())) return misProgramas();
+    if (modo === "temas") { busquedas.buscar++; return ensena("buscar", TEMAS); }
+    if (MIOS[modo] && (otraVez || !$("texto").value.trim())) return misSeguidos(modo);
     if ($("texto").value.trim()) busca(); else ensena("buscar", null);
   };
 
   // -- tocar en una lista -------------------------------------------------------------------
 
+  /* Al volver a algo que vive en el Mac, como este ahora y no como estaba. */
+  function alDiaDe(v) {
+    const l = v?.lista && mias.find(x => x.id === v.lista);
+    return v?.mios ? { ...v, grupos: misGrupos(v, siguiendo) }
+      : v?.escuchar ? { ...v, canciones: escucha.todos() }
+      : v?.enviadas ? { ...v, canciones: enviadas }
+      : v?.lista ? (l ? { ...v, titulo: l.nombre, canciones: l.canciones } : null) : v;
+  }
+
   for (const cual of ["buscar", "mias"]) $(`ver-${cual}`).onclick = e => {
     const v = vistas[cual], b = e.target.closest("button");
     if (!b) return;
     const d = b.dataset;
-    if ("atras" in d) ensena(cual, v.desde?.mios ? { ...v.desde, grupos: programas } : v.desde);
-    else if ("programas" in d) misProgramas();
+    if ("atras" in d) ensena(cual, alDiaDe(v.desde));
+    else if ("programas" in d) misSeguidos(v.tipo);
+    else if ("masVideos" in d) masVideos(cual, b);
     else if ("sigue" in d) sigueA(v, b);
     else if ("orden" in d) { porFecha = !porFecha; buscaVideos(v.consulta); }
+    else if ("largos" in d && v.fuente) abreFuente(v.fuente.tipo, v.fuente.id, v.desde, cual, !v.largos);
     else if ("largos" in d) { soloLargos = !soloLargos; buscaVideos(v.consulta); }
     else if (d.tema) { $("texto").value = d.tema; busca(); }
     else if (d.abre) {
       const g = v.grupos[d.abre];
-      if (v.tipo === "podcasts") return abrePrograma(g.id, v);
+      if (g.tipo) return abreFuente(g.tipo, g.id, v, cual);
       carga(async () => {
         const r = await pide(`api/${v.tipo}/${g.id}`);
         return { titulo: r.titulo, entera: true, canciones: r.canciones.map(deCatalogo), desde: v };
@@ -598,6 +640,7 @@
     else if ("todoCola" in d) { anade(v.canciones); avisa("Añadidas a la cola"); }
     else if (d.mia) abreMia(d.mia);
     else if ("escuchar" in d) ensena("mias", { titulo: "Para escuchar", escuchar: true, canciones: escucha.todos(), desde: null });
+    else if ("siguiendo" in d) { ensena("mias", { ...SIGUIENDO, grupos: siguiendo, desde: null }); miraSiguiendo(); }
     else if ("enviadas" in d) ensena("mias", { titulo: "Enviadas a Música", enviadas: true, entera: true, canciones: enviadas, desde: null });
     else if ("nueva" in d) pideNombre("Lista nueva", "", "Crear", nombre => crea(nombre, []));
     else if ("opciones" in d) opcionesLista(v);
@@ -657,13 +700,15 @@
     abreHoja(c.titulo, c.artista,
       (esLargo(c) ? opcion("luego20", largoYa ? "Quitar de Para escuchar" : "Guardar en Para escuchar") : "") +
       opcion("luego", "Poner a continuación") + opcion("cola", "Añadir al final de la cola") +
-      opcion("guarda", "Guardar en una lista") + (c.audio ? "" : opcion("musica", textoMusica(c.clave))) +
+      opcion("guarda", "Guardar en una lista") +
+      (c.canal && vistas[pagina]?.fuente?.id !== c.canal ? opcion("canal", "Ver el canal") : "") + (c.audio ? "" : opcion("musica", textoMusica(c.clave))) +
       (lista ? opcion("saca", "Quitar de esta lista", { clase: "peligro" }) : ""), {
         luego20: () => paraLuego(c, Boolean(largoYa)),
         luego: () => { aContinuacion(c); avisa("Sonará a continuación"); },
         cola: () => { anade([c]); avisa("Añadida a la cola"); },
         guarda: () => guardaEn(c),
         musica: () => aMusica(c),
+        canal: () => abreCanal(c.canal),
         saca: () => cambia(lista, "quitar", { claves: [c.clave] }),
       });
   }
@@ -714,7 +759,7 @@
       const l = mias.find(x => x.id === v.lista);
       vistas.mias = l ? { ...v, titulo: l.nombre, canciones: l.canciones } : null;
     } else if (v?.enviadas) v.canciones = enviadas;
-    pintaVista("mias");
+    if (!v || v.lista || v.enviadas) pintaVista("mias");
   }
   const lee = () => pide("api/live/listas").then(recibe).catch(() => {});   // el corte ya se avisa arriba
 
@@ -815,7 +860,7 @@
     const c = cola[actual], antes = vistas.buscar;
     $("grande").close();
     ve("buscar");
-    if (c.audio) return abrePrograma(programaDe(c), antes?.programa ? antes.desde : antes);
+    if (c.audio) return abreFuente("podcasts", programaDe(c), antes?.fuente ? antes.desde : antes);
     carga(async () => ({ titulo: `Como «${c.titulo}»`, relacionadas: true, entera: true,
       canciones: await relacionadas(c), desde: antes?.relacionadas ? antes.desde : antes }));
   };
@@ -835,7 +880,7 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { escucha.apunta(); return recuerda(); }
     lee();
-    miraProgramas();
+    miraSiguiendo();
     pintaReproductor();
   });
   addEventListener("pagehide", recuerda);
@@ -846,5 +891,5 @@
   pintaVista("mias");
   pintaTodo();
   lee();
-  miraProgramas();
+  miraSiguiendo();
 })();

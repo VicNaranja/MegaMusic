@@ -13,30 +13,27 @@ import gzip
 import hashlib
 import io
 import json
-import os
 import re
 import threading
 import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
 
-from . import config, listas
+from .seguidos import Seguidos
 
 DIRECTORIO = "https://itunes.apple.com"
 PAIS = "ES"
 AGENTE = "Mozilla/5.0 (Macintosh)"
 TIEMPO = 20
 
-FICHERO = config.SUPPORT_DIR / "podcasts.json"
+seguidos = Seguidos("podcasts")
 
 # Hay programas con miles de episodios: con los ultimos basta.
 EPISODIOS = 500
 TAMANO_MAXIMO = 60 * 1024 * 1024
 VIDA = 10 * 60     # segundos que se da por bueno un RSS ya leido
-A_LA_VEZ = 8
 
 ITUNES = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
 
@@ -72,7 +69,7 @@ def _directorio(ruta: str, **parametros) -> list[dict]:
         if not r.get("feedUrl") or not r.get("collectionId"):
             continue
         programa = {
-            "id": r["collectionId"], "titulo": r.get("collectionName") or "",
+            "id": r["collectionId"], "tipo": "podcasts", "titulo": r.get("collectionName") or "",
             "autor": r.get("artistName") or "",
             "portada": r.get("artworkUrl600") or r.get("artworkUrl100") or "",
             "feed": r["feedUrl"], "temas": r.get("trackCount") or 0,
@@ -87,8 +84,7 @@ def busca(texto: str) -> list[dict]:
 
 
 def _ficha(programa_id: int) -> dict:
-    guardado = next((p for p in seguidos() if p["id"] == programa_id), None)
-    if ficha := _fichas.get(programa_id) or guardado:
+    if ficha := _fichas.get(programa_id) or seguidos.uno(programa_id):
         return ficha
     hallados = _directorio("lookup", id=programa_id)
     if not hallados:
@@ -170,53 +166,16 @@ def episodios(programa_id: int) -> tuple[dict, list[dict]]:
 
 # -- los que se siguen --------------------------------------------------------------
 
-def seguidos() -> list[dict]:
-    """Cada uno con `visto`: la fecha del ultimo episodio que ya se ha ensenado."""
-    try:
-        return json.loads(FICHERO.read_text())
-    except FileNotFoundError:
-        return []
-    except ValueError:
-        # Ilegible: se aparta en vez de dejar que el proximo guardado lo pise.
-        os.replace(FICHERO, FICHERO.with_name(f"podcasts-rotos-{int(time.time())}.json"))
-        return []
-
-
-def sigue(programa: dict, hasta: float) -> None:
-    otros = [p for p in seguidos() if p["id"] != programa["id"]]
-    listas._escribe(FICHERO, [*otros, {**programa, "visto": hasta}])
-
-
-def deja(programa_id: int) -> None:
-    listas._escribe(FICHERO, [p for p in seguidos() if p["id"] != programa_id])
-
-
-def visto(programa_id: int, hasta: float) -> None:
-    """Se han ensenado sus episodios: los que habia dejan de ser nuevos."""
-    todos = seguidos()
-    for programa in todos:
-        if programa["id"] == programa_id and hasta > programa["visto"]:
-            programa["visto"] = hasta
-            listas._escribe(FICHERO, todos)
-
-
 def ultimo(episodios: list[dict]) -> float:
     return max((e["subido"] or 0 for e in episodios), default=0)
 
 
 def mios() -> list[dict]:
-    """Los programas que se siguen, con lo que tengan de nuevo. Lee sus RSS: va
-    fuera del event loop y no escribe nada."""
+    """`visto`, en cada uno, es la fecha del ultimo episodio que ya se ha ensenado."""
     def mira(programa: dict) -> dict:
-        try:
-            _, suyos = episodios(programa["id"])
-        except Exception:
-            return {**programa, "nuevos": 0, "ultimo": programa["visto"]}  # otro dia sera
-        return {**programa, "temas": len(suyos), "ultimo": ultimo(suyos),
+        _, suyos = episodios(programa["id"])
+        return {"tipo": "podcasts", "temas": len(suyos), "ultimo": ultimo(suyos),
                 "nuevos": sum((e["subido"] or 0) > programa["visto"] for e in suyos)}
 
-    todos = seguidos()
-    if not todos:
-        return []
-    with ThreadPoolExecutor(max_workers=A_LA_VEZ) as grupo:
-        return sorted(grupo.map(mira, todos), key=lambda p: p["ultimo"], reverse=True)
+    # `tipo` tambien cuando falla: los primeros que se guardaron no lo llevaban.
+    return [{**p, "tipo": "podcasts"} for p in seguidos.mira(mira)]

@@ -33,6 +33,7 @@ const ICONOS = {
   mudo: "M3 9v6h4l5 5V4L7 9zM21 9.4 19.6 8 17 10.6 14.4 8 13 9.4l2.6 2.6L13 14.6l1.4 1.4 2.6-2.6 2.6 2.6 1.4-1.4-2.6-2.6z",
   guarda: "M14 10H3v2h11zM14 6H3v2h11zM18 14v-4h-2v4h-4v2h4v4h2v-4h4v-2zM3 16h7v-2H3z",
   escucha: "M12 3a9 9 0 0 0-9 9v7a2 2 0 0 0 2 2h4v-8H5v-1a7 7 0 0 1 14 0v1h-4v8h4a2 2 0 0 0 2-2v-7a9 9 0 0 0-9-9z",
+  sigue: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zM18 16v-5a6 6 0 0 0-4.5-5.8v-.7a1.5 1.5 0 0 0-3 0v.7A6 6 0 0 0 6 11v5l-2 2v1h16v-1z",
   musica: "M12 3v10.55A4 4 0 1 0 14 17V7h4V3z",
 };
 const icono = nombre => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONOS[nombre]}"/></svg>`;
@@ -48,7 +49,7 @@ const deYoutube = v => v.tags ? { ...deCatalogo(v.tags), video_id: v.video_id, s
   : {
     clave: "y" + v.video_id, titulo: v.title,
     artista: (v.uploader || "").replace(/( - Topic|VEVO)$/, ""), album: "",
-    duracion: v.duration, video_id: v.video_id, subido: v.subido,
+    duracion: v.duration, video_id: v.video_id, subido: v.subido, canal: v.canal || "",
     portada: v.video_id ? `https://i.ytimg.com/vi/${v.video_id}/mqdefault.jpg` : "",
     // Sin duracion es una emision en directo o un video caido.
     sinVideo: !v.duration,
@@ -58,8 +59,28 @@ const deYoutube = v => v.tags ? { ...deCatalogo(v.tags), video_id: v.video_id, s
 const deEpisodio = e => ({ ...e, album: "", video_id: "", tags: null });
 const programaDe = c => c?.audio ? Number(c.clave.slice(1).split("-")[0]) : null;
 const cuantosEpisodios = n => `${n} ${n === 1 ? "episodio" : "episodios"}`;
-const TUS_PROGRAMAS = { titulo: "Tus programas", clave: "podcasts", tipo: "podcasts", mios: true };
-/* Debajo del nombre de un programa que se sigue. */
+/* Lo que se ensena al entrar en esas pestanas sin nada que buscar. */
+const MIOS = {
+  podcasts: { titulo: "Tus programas", clave: "podcasts", tipo: "podcasts", mios: true },
+  canales: { titulo: "Tus canales", clave: "canales", tipo: "canales", mios: true },
+};
+const SIGUIENDO = { titulo: "Siguiendo", mios: true, siguiendo: true };   // todo junto
+const misGrupos = (v, siguiendo) => siguiendo.filter(g => !v.tipo || g.tipo === v.tipo);
+const cuantosSigo = siguiendo => {
+  const n = siguiendo.filter(g => g.nuevos).length;
+  return n ? `<span class="nuevos">${n} con novedades</span>` : "Podcasts y canales";
+};
+const deFuente = (tipo, d) => tipo === "podcasts" ? d.canciones.map(deEpisodio)
+  : d.videos.map(v => ({ ...deYoutube(v), nuevo: v.nuevo }));
+const SIN_GRUPOS = v => v.mios ? (v.tipo === "canales"
+    ? "Busca un canal por su nombre y dale a Seguir: aquí verás cuándo sube vídeos nuevos."
+    : "Busca un programa por su nombre y dale a Seguir: aquí verás cuándo saca episodios nuevos.")
+  : v.tipo === "podcasts" ? "No hay ningún programa con ese nombre. Los que solo están en Spotify no salen."
+  : v.tipo === "canales" ? "No hay ningún canal con ese nombre."
+  : "No hay nada con ese nombre.";
+const SIN_LARGOS = v => v.hasta ? "Entre sus últimos vídeos no hay ninguno de más de 20 minutos." : "No tiene vídeos de más de 20 minutos.";
+
+/* Debajo del nombre de lo que se sigue. */
 const nuevosDe = g => !g.ultimo ? "" : ` · <span class="${g.nuevos ? "nuevos" : ""}">${
   g.nuevos ? `${g.nuevos} ${g.nuevos === 1 ? "nuevo" : "nuevos"}, ${hace(g.ultimo)}` : `último ${hace(g.ultimo)}`}</span>`;
 
@@ -75,7 +96,7 @@ const ficha = (c, conVideo = false) => ({
   clave: c.clave, titulo: c.titulo, artista: c.artista || "", album: c.album || "",
   duracion: c.duracion ?? null, portada: c.portada || null,
   video_id: !c.tags || conVideo ? c.video_id || "" : "", tags: c.tags || null,
-  ...(c.audio ? { audio: c.audio } : {}),
+  ...(c.audio ? { audio: c.audio } : {}), ...(c.canal ? { canal: c.canal } : {}),
 });
 
 /* Las caratulas de catalogo y de podcasts vienen grandes; en una fila de 40 sobra. */

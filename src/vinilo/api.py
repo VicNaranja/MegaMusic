@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from concurrent.futures import ThreadPoolExecutor
 
-from . import buscador, config, deezer, escuchar, listas as mis_listas, live, movil, naming, podcasts, spotify, tagger
+from . import buscador, canales, config, deezer, escuchar, listas as mis_listas, live, movil, naming, podcasts, spotify, tagger
 from .jobs import Manager
 from .resolver import resolve as resolve_url
 
@@ -80,6 +80,8 @@ class CancionLive(BaseModel):
     # Solo los episodios de podcast: de donde sale. Se lo pide el reproductor
     # a quien lo publica; este servidor nunca abre esa direccion.
     audio: str = ""
+    # Solo los videos de YouTube: de que canal es.
+    canal: str = ""
 
 
 class ListaRequest(BaseModel):
@@ -321,7 +323,7 @@ def _videos(videos: list[dict]) -> list[dict]:
     return [{
         "video_id": v["video_id"], "url": v["url"], "title": v["title"],
         "uploader": v["uploader"], "duration": v["duration"],
-        "subido": v.get("subido"),
+        "subido": v.get("subido"), "canal": v.get("canal") or "",
         "position": i + 1, "playlist_count": len(videos),
         "available": bool(v["url"]),
     } for i, v in enumerate(videos)]
@@ -355,10 +357,12 @@ async def busca_podcasts(q: str) -> dict:
         raise HTTPException(502, f"No pude buscar podcasts: {error}")
 
 
-@app.get("/api/podcasts/mios")
-async def mis_podcasts() -> dict:
-    """Los que se siguen, y cuantos episodios nuevos tiene cada uno."""
-    return {"listas": await asyncio.to_thread(podcasts.mios)}
+@app.get("/api/siguiendo")
+async def siguiendo() -> dict:
+    """Los podcasts y canales que se siguen, y lo que trae de nuevo cada uno."""
+    programas, suyos = await asyncio.gather(
+        asyncio.to_thread(podcasts.mios), asyncio.to_thread(canales.mios))
+    return {"listas": sorted([*programas, *suyos], key=lambda s: s["ultimo"], reverse=True)}
 
 
 async def _episodios(programa_id: int) -> tuple[dict, list[dict]]:
@@ -370,16 +374,21 @@ async def _episodios(programa_id: int) -> tuple[dict, list[dict]]:
         raise HTTPException(502, f"No pude leer los episodios: {error}")
 
 
+def _vistos(seguidos, cual, **campos) -> None:
+    """Se han ensenado. Si no se puede apuntar, seguiran saliendo como nuevos."""
+    try:
+        seguidos.cambia(cual, **campos)
+    except OSError:
+        pass
+
+
 @app.get("/api/podcasts/{programa_id}")
 async def episodios(programa_id: int) -> dict:
     """Los episodios de un programa. Si se sigue, desde ahora cuentan como vistos."""
     programa, suyos = await _episodios(programa_id)
-    seguido = next((p for p in podcasts.seguidos() if p["id"] == programa_id), None)
+    seguido = podcasts.seguidos.uno(programa_id)
     if seguido:
-        try:
-            podcasts.visto(programa_id, podcasts.ultimo(suyos))
-        except OSError:
-            pass   # seguiran saliendo como nuevos, y nada mas
+        _vistos(podcasts.seguidos, programa_id, visto=max(seguido["visto"], podcasts.ultimo(suyos)))
     return {"titulo": programa["titulo"], "sigue": bool(seguido), "canciones": [
         {**e, "nuevo": bool(seguido) and (e["subido"] or 0) > seguido["visto"]} for e in suyos]}
 
@@ -389,12 +398,58 @@ async def sigue_podcast(programa_id: int, request: SeguirRequest) -> dict:
     try:
         if request.sigue:
             programa, suyos = await _episodios(programa_id)
-            podcasts.sigue(programa, podcasts.ultimo(suyos))
+            podcasts.seguidos.pone({**programa, "visto": podcasts.ultimo(suyos)})
         else:
-            podcasts.deja(programa_id)
+            podcasts.seguidos.quita(programa_id)
     except OSError as error:
         raise HTTPException(500, f"No he podido guardarlo: {error}")
-    return await mis_podcasts()
+    return await siguiendo()
+
+
+@app.get("/api/canales")
+async def busca_canales(q: str) -> dict:
+    """Canales de YouTube, por nombre."""
+    try:
+        return {"listas": await asyncio.to_thread(canales.busca, q)}
+    except Exception as error:
+        raise HTTPException(502, f"No pude buscar canales: {error}")
+
+
+async def _del_canal(hace, *datos):
+    try:
+        return await asyncio.to_thread(hace, *datos)
+    except canales.NoEsta as error:
+        raise HTTPException(404, str(error))
+    except Exception as error:
+        raise HTTPException(502, f"No pude leer el canal: {error}")
+
+
+@app.get("/api/canales/{canal_id}")
+async def videos_canal(canal_id: str, desde: int = 0, largos: bool = False) -> dict:
+    """Los videos de un canal, del mas nuevo al mas viejo y por tandas."""
+    ficha, videos, hasta = await _del_canal(canales.videos, canal_id, max(desde, 0), largos)
+    seguido, nuevos = canales.seguidos.uno(canal_id), set()
+    if seguido and not desde:
+        ids = await _del_canal(canales.primeros, canal_id)
+        nuevos = set(canales.nuevos(seguido, ids))
+        if ids:
+            _vistos(canales.seguidos, canal_id, vistos=ids)
+    return {"titulo": ficha["titulo"], "sigue": bool(seguido), "hasta": hasta, "videos": [
+        {**v, "nuevo": v["video_id"] in nuevos} for v in _videos(videos)]}
+
+
+@app.post("/api/canales/{canal_id}/seguir")
+async def sigue_canal(canal_id: str, request: SeguirRequest) -> dict:
+    try:
+        if request.sigue:
+            ids = await _del_canal(canales.primeros, canal_id)
+            ficha, _, _ = await _del_canal(canales.videos, canal_id)
+            canales.seguidos.pone({**ficha, "vistos": ids})
+        else:
+            canales.seguidos.quita(canal_id)
+    except OSError as error:
+        raise HTTPException(500, f"No he podido guardarlo: {error}")
+    return await siguiendo()
 
 
 @app.get("/api/canciones")

@@ -58,7 +58,7 @@
 /* -- columna 2: buscar y elegir ------------------------------------------- */
 .live-busca { padding: 1rem 1rem .9rem; border-bottom: 1px solid var(--borde); }
 .live-busca .modos { flex-wrap: wrap; }
-.live-busca .modo { padding: .35rem .5rem; }
+.live-busca .modo { padding: .35rem .72rem; }
 #live-texto {
   width: 100%; padding: .7rem .9rem; font: inherit; font-size: calc(15px * var(--letra));
   color: var(--texto); background: var(--fondo);
@@ -114,6 +114,8 @@
 .texto .mal { font-size: calc(12px * var(--letra)); color: var(--error); white-space: normal; }
 .pulsa .dur { font-size: calc(12px * var(--letra)); color: var(--tenue); font-variant-numeric: tabular-nums; }
 .suena-ahora .tema { color: var(--acento); font-weight: 600; }
+.canal:hover { color: var(--texto); text-decoration: underline; cursor: pointer; }
+.ver-mas { padding: 1rem; text-align: center; }
 .nuevos { color: var(--acento); font-weight: 600; }
 /* En la esquina y no al lado: asi la fila de pestanas no crece. */
 .modo.con-nuevos { position: relative; }
@@ -278,6 +280,7 @@
 
 @media (max-width: 66rem) {
   .live { --hueco: .7rem; grid-template-columns: var(--izq, 180px) minmax(0, 1fr) var(--der, 270px); }
+  .live-busca .modo { padding: .35rem .65rem; }
   .volumen input { max-width: 60px; }
 }
 @media (prefers-reduced-motion: reduce) {
