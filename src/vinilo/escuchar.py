@@ -1,4 +1,7 @@
-"""Por donde va cada video largo, y los que se guardan para luego.
+"""Por donde va cada podcast o video largo, y los que se guardan para luego.
+
+Son dos cosas: el punto se recuerda de todo, pero en «Para escuchar» solo sale lo
+que lleva `guardado`, que es lo que el usuario mete a mano.
 
 Vive en el Mac y no en cada aparato: lo que se deja a medias en uno se sigue en
 el otro. Lo ultimo que se ha oido, o guardado, va lo primero.
@@ -16,7 +19,7 @@ FICHERO = config.SUPPORT_DIR / "para-escuchar.json"
 MAXIMO = 200
 # Abrir algo y cerrarlo enseguida no es dejarlo a medias.
 EMPEZADO = 30
-# Los ultimos segundos son despedida: se da por oido y sale de la lista.
+# Los ultimos segundos son despedida: se da por oido y se olvida.
 FINAL = 60
 
 
@@ -39,7 +42,13 @@ def _saca(todos: list[dict], clave: str) -> dict | None:
 
 
 def _pone(todos: list[dict], uno: dict) -> None:
-    listas._escribe(FICHERO, [uno, *todos][:MAXIMO])
+    # Al llegar al tope se olvidan los puntos mas viejos, nunca lo guardado a mano.
+    sitio, quedan = MAXIMO, []
+    for otro in [uno, *todos]:
+        sitio -= 1
+        if sitio >= 0 or otro["guardado"]:
+            quedan.append(otro)
+    listas._escribe(FICHERO, quedan)
 
 
 def apunta(cancion: dict, t: float, cuando: float) -> None:
@@ -68,4 +77,6 @@ def guarda(cancion: dict) -> None:
 
 
 def quita(claves: list[str]) -> None:
-    listas._escribe(FICHERO, [u for u in todo() if u["clave"] not in claves])
+    """Salen de la lista, pero si estaban a medias se sigue sabiendo por donde iban."""
+    listas._escribe(FICHERO, [{**u, "guardado": False} if u["clave"] in claves else u
+                              for u in todo() if u["t"] or u["clave"] not in claves])

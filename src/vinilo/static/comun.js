@@ -180,7 +180,7 @@ const arrastrable = (caja, filas, { alCoger, alSoltar }) => caja.addEventListene
 const LARGO = 20 * 60;
 const esLargo = c => Boolean(c) && (Boolean(c.audio) || (!c.tags && (c.segundos || c.duracion || 0) > LARGO));
 const cuantosQuedan = n => n ? `${n} ${n === 1 ? "pendiente" : "pendientes"}` : "Podcasts y vídeos largos";
-const NADA_QUE_ESCUCHAR = "Aquí verás los podcasts y los vídeos largos que dejes a medias, y los que guardes para luego.";
+const NADA_QUE_ESCUCHAR = "Guarda aquí podcasts y vídeos largos para oírlos luego: la opción sale al guardar cualquiera de ellos.";
 
 const leQueda = p => {
   if (!p?.t || !p.duracion) return "";
@@ -220,12 +220,13 @@ const mandosDeSistema = acciones => {
   }
 };
 
-/* Recuerda por donde va cada video largo. La verdad esta en el Mac, y la ve
+/* Recuerda por donde va cada podcast o video largo, este o no guardado en «Para
+ * escuchar»: ahi solo entra lo que se guarda a mano. La verdad esta en el Mac, y la ve
  * tambien el otro aparato; aqui hay una copia para no tener que esperarla.
  *
  * `manda(accion, datos)` habla con el Mac, `vale()` dice si la posicion del audio
- * es de fiar y `alCambiar(otras)` avisa; `otras` es si han entrado, salido o
- * cambiado de sitio videos, y no solo el segundo por el que van. */
+ * es de fiar y `alCambiar(otras)` avisa; `otras` es si en «Para escuchar» ha
+ * entrado, salido o cambiado de sitio algo, y no solo el segundo por el que va. */
 function sigueElPunto({ audio, manda, vale, alCambiar }) {
   const CADA = 15000;
   let lista = [];
@@ -234,18 +235,20 @@ function sigueElPunto({ audio, manda, vale, alCambiar }) {
   const sinMandar = new Map();     // lo que el Mac aun no sabe
 
   const de = c => lista.find(p => p.clave === c?.clave);
-  const claves = l => l.map(p => p.clave).join();
+  const guardados = () => lista.filter(p => p.guardado);
+  const claves = () => guardados().map(p => p.clave).join();
 
   function pon(nueva) {
     if (JSON.stringify(nueva) === JSON.stringify(lista)) return;
-    const otras = claves(nueva) !== claves(lista);
+    const antes = claves();
     lista = nueva;
-    alCambiar(otras);
+    alCambiar(claves() !== antes);
   }
 
   function recibe(nueva) {
     const faltan = [...sinMandar.values()].filter(p =>
-      !nueva.some(n => n.clave === p.clave && n.cuando >= p.cuando));
+      !nueva.some(n => n.clave === p.clave && n.cuando >= p.cuando))
+      .map(p => ({ ...p, guardado: nueva.find(n => n.clave === p.clave)?.guardado ?? p.guardado }));
     pon([...faltan.filter(p => !p.fin), ...nueva.filter(n => !faltan.some(p => p.clave === n.clave))]);
   }
 
@@ -281,7 +284,8 @@ function sigueElPunto({ audio, manda, vale, alCambiar }) {
 
   return {
     de, recibe, apunta,
-    todos: () => lista,
+    todos: guardados,
+    guardado: c => Boolean(de(c)?.guardado),
     reintenta: () => [...sinMandar.values()].forEach(lleva),
     /* Se pone otra cosa: apunta la de antes y dice por donde empezar esta. */
     empieza(c) {
@@ -299,8 +303,6 @@ function sigueElPunto({ audio, manda, vale, alCambiar }) {
     },
     async guarda(c) { recibe((await manda("guardar", ficha(c))).escuchar); },
     async quita(c) {
-      if (enCurso?.clave === c.clave) enCurso = null;   // que no vuelva a apuntarse solo
-      sinMandar.delete(c.clave);
       recibe((await manda("quitar", { claves: [c.clave] })).escuchar);
     },
   };

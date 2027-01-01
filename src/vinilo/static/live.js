@@ -1015,7 +1015,7 @@
     anclaMenu = ancla;
     const sola = paraGuardar.length === 1 ? paraGuardar[0].clave : "";
     const menu = $("live-menu");
-    const luego = sola && esLargo(paraGuardar[0]), yaLuego = luego && escucha.de(paraGuardar[0]);
+    const luego = sola && esLargo(paraGuardar[0]), yaLuego = luego && escucha.guardado(paraGuardar[0]);
     menu.innerHTML = `
       <div class="rueda">${luego ? `<button data-luego ${yaLuego ? "data-esta" : ""}
           title="${yaLuego ? "Ya está: pulsa para quitarlo" : "Podcasts y vídeos largos, para luego"}">

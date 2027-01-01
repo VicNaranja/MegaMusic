@@ -696,14 +696,14 @@
     aria-label="Nombre de la lista" maxlength="80" autocomplete="off"><button class="principal">${boton}</button></form>`;
 
   function opciones(c, lista) {
-    const largoYa = escucha.de(c);
+    const largoYa = escucha.guardado(c);
     abreHoja(c.titulo, c.artista,
       (esLargo(c) ? opcion("luego20", largoYa ? "Quitar de Para escuchar" : "Guardar en Para escuchar") : "") +
       opcion("luego", "Poner a continuación") + opcion("cola", "Añadir al final de la cola") +
       opcion("guarda", "Guardar en una lista") +
       (c.canal && vistas[pagina]?.fuente?.id !== c.canal ? opcion("canal", "Ver el canal") : "") + (c.audio ? "" : opcion("musica", textoMusica(c.clave))) +
       (lista ? opcion("saca", "Quitar de esta lista", { clase: "peligro" }) : ""), {
-        luego20: () => paraLuego(c, Boolean(largoYa)),
+        luego20: () => paraLuego(c, largoYa),
         luego: () => { aContinuacion(c); avisa("Sonará a continuación"); },
         cola: () => { anade([c]); avisa("Añadida a la cola"); },
         guarda: () => guardaEn(c),
@@ -714,13 +714,13 @@
   }
 
   function guardaEn(c) {
-    const ya = escucha.de(c);
+    const ya = escucha.guardado(c);
     abreHoja("Guardar en una lista", c.titulo, (esLargo(c)
-      ? opcion("luego", "Para escuchar", { marca: ya ? "✓" : escucha.todos().length, si: Boolean(ya) }) : "") + mias.map(l => {
+      ? opcion("luego", "Para escuchar", { marca: ya ? "✓" : escucha.todos().length, si: ya }) : "") + mias.map(l => {
       const esta = l.canciones.some(x => x.clave === c.clave);
       return opcion(esta ? "saca" : "mete", l.nombre, { id: l.id, marca: esta ? "✓" : l.canciones.length, si: esta });
     }).join("") + conNombre("", "Crear"), {
-      luego: () => paraLuego(c, Boolean(ya)),
+      luego: () => paraLuego(c, ya),
       mete: async id => { if (await cambia(id, "anadir", { canciones: [ficha(c)] })) avisa("Guardada"); },
       saca: async id => { if (await cambia(id, "quitar", { claves: [c.clave] })) avisa("Quitada de la lista"); },
     }, async nombre => { if (await crea(nombre, [c])) avisa(`Guardada en «${nombre}»`); });
