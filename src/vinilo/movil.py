@@ -26,7 +26,7 @@ from pathlib import Path
 import segno
 import uvicorn
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
 from . import config, live
@@ -44,7 +44,6 @@ ESTATICOS = {
     "comun.js": STATIC / "comun.js",
     "orbitron.woff2": STATIC / "fonts" / "orbitron.woff2",
     "icono-180.png": STATIC / "movil" / "icono-180.png",
-    "icono-512.png": STATIC / "movil" / "icono-512.png",
 }
 
 
@@ -221,15 +220,6 @@ def _crea_app() -> FastAPI:
         return FileResponse(STATIC / "movil" / "index.html", headers={"Cache-Control": "no-cache"})
 
     casa = APIRouter(prefix="/d/{llave}", dependencies=[Depends(_con_llave)])
-
-    @casa.get("/manifest.json")
-    async def manifiesto() -> JSONResponse:
-        return JSONResponse({
-            "name": config.APP_NAME, "short_name": config.APP_NAME, "lang": "es",
-            "start_url": "./", "scope": "./", "display": "standalone",
-            "background_color": "#0e0e11", "theme_color": "#0e0e11",
-            "icons": [{"src": "/estatico/icono-512.png", "sizes": "512x512", "type": "image/png"}],
-        }, media_type="application/manifest+json")
 
     # Lo mismo que usa Live en el Mac, y nada mas. Resolver una URL cualquiera se
     # queda fuera a proposito: haria que el Mac pidiera lo que le dijeran.

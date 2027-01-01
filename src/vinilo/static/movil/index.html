@@ -5,13 +5,13 @@
 <meta name="theme-color" content="#0e0e11">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="MegaMusic">
 <title>MegaMusic</title>
-<link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="/estatico/icono-180.png">
+<script>if (navigator.standalone) document.documentElement.classList.add("ios-app");</script>
 <link rel="stylesheet" href="/estatico/movil.css">
 
+<div id="app">
 <div class="corte" id="corte" role="alert" hidden></div>
 
 <main>
@@ -65,6 +65,7 @@
     <button data-pag="cola"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5l7 4.5L4 14zM13 6h7v2h-7zM13 11h7v2h-7zM4 16h16v2H4z"/></svg>Cola</button>
   </nav>
 </footer>
+</div>
 
 <dialog class="grande" id="grande" aria-label="Reproductor">
   <button class="baja" id="grande-cierra" aria-label="Cerrar el reproductor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>

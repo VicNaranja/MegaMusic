@@ -10,12 +10,23 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; }
+/* El fondo del documento puede asomar por debajo de la barra de pestanas. */
+html { -webkit-text-size-adjust: 100%; height: 100%; background: var(--panel); }
+/* Fallo de WebKit 301108: abierta desde su icono, la ventana puede arrancar
+   recortada y dejar un hueco abajo. Si no hay zona segura arriba, no cambia nada. */
+html.ios-app { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); }
 body {
-  margin: 0; height: 100dvh; overflow: hidden; display: flex; flex-direction: column;
+  margin: 0; position: fixed; inset: 0; overflow: hidden;
   background: var(--fondo); color: var(--texto); overscroll-behavior: none;
   font: 16px/1.4 -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased;
-  padding-top: env(safe-area-inset-top);
+}
+/* iOS difumina lo que queda arriba del todo. No lo hace si la pantalla es una
+   capa fija con fondo solido y la pagina no se mete bajo la barra de estado: por
+   eso index.html no lleva `apple-mobile-web-app-status-bar-style`. Esa etiqueta
+   se queda grabada en el icono: si cambia, hay que quitarlo y volver a ponerlo. */
+#app {
+  position: fixed; inset: 0; z-index: 1; overflow: hidden; display: flex; flex-direction: column;
+  background-color: var(--fondo); padding-top: env(safe-area-inset-top);
 }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
 button:disabled { opacity: .4; }
@@ -112,8 +123,8 @@ nav [aria-current] { color: var(--acento); }
 /* -- el reproductor entero -- */
 dialog { color: var(--texto); border: 0; }
 .grande {
-  width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; overflow-y: auto;
-  background: var(--fondo); padding: env(safe-area-inset-top) 1.6rem calc(env(safe-area-inset-bottom) + 1rem);
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; overflow-y: auto;
+  background-color: var(--fondo); padding: env(safe-area-inset-top) 1.6rem calc(env(safe-area-inset-bottom) + 1rem);
 }
 .grande[open] { display: flex; flex-direction: column; justify-content: space-evenly; gap: .8rem; }
 .grande .baja { align-self: center; width: 64px; height: 44px; color: var(--tenue); }
@@ -155,7 +166,7 @@ dialog { color: var(--texto); border: 0; }
 .aviso.fallo { border-color: var(--error); }
 
 /* -- las paginas de conectar -- */
-.suelta { justify-content: center; gap: 1rem; padding: 2rem 1.6rem; text-align: center; }
+.suelta { display: flex; flex-direction: column; background: var(--fondo); justify-content: center; gap: 1rem; padding: 2rem 1.6rem; text-align: center; }
 .suelta p { color: var(--tenue); }
 .suelta .principal { width: 100%; max-width: 20rem; margin-top: .6rem; }
 .logo {
@@ -170,6 +181,3 @@ dialog { color: var(--texto); border: 0; }
   .caratula { grid-row: 2 / 6; width: 55dvh; align-self: center; }
 }
 @media (prefers-reduced-motion: reduce) { .espera, .cargando .play::after, .cargando #mini-play::after { animation-duration: 2.5s; } }
-/* Abierta desde su icono, iOS descuenta de dvh la barra de estado y deja una
-   franja vacia abajo. Ahi no hay barras de Safari: vh es la pantalla entera. */
-@media (display-mode: standalone) { body, .grande { height: 100vh; } }
