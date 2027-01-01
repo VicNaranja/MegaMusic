@@ -154,7 +154,7 @@ def relacionadas(video_id: str) -> list[dict]:
 
 def _mix(video_id: str, lista: str) -> list[dict]:
     """Las canciones de una lista automatica de YouTube, sin la de partida."""
-    opciones = {**buscador.BUSCAR_OPTS, "playlistend": CUANTAS_RELACIONADAS}
+    opciones = {**buscador.VER_OPTS, "playlistend": CUANTAS_RELACIONADAS}
     with YoutubeDL(opciones) as ydl:
         mix = ydl.extract_info(
             f"https://www.youtube.com/watch?v={video_id}&list={lista}", download=False)

@@ -69,6 +69,7 @@ input[type=search]:focus, .hoja input:focus { outline: none; border-color: var(-
 .principal, .secundario { min-height: 44px; padding: 0 1rem; border-radius: 10px; font-size: 15px; }
 .principal { color: #1a0c07; background: var(--acento); font-weight: 600; }
 .secundario { border: 1px solid var(--borde); }
+.secundario[aria-pressed=true] { color: var(--acento); border-color: var(--acento); }
 
 /* -- filas -- */
 .fila { display: flex; align-items: center; min-height: 64px; }

@@ -25,6 +25,7 @@
 
   // Lo que se ve en el centro. `vista.desde` es a donde lleva la flecha de volver.
   let modo = "canciones";
+  let porFecha = false;   // los videos de YouTube, del mas nuevo al mas viejo
   let vista = null;
   let busqueda = 0;
   let mias = [];                  // mis listas, tal como estan en el servidor
@@ -220,7 +221,7 @@
       <span class="portada">${img(c.portada, 120)}${icono(ahora ? "volumen" : "suena")}</span>
       <span class="texto">
         <span class="tema">${escapa(c.titulo)}</span>
-        <span class="quien">${escapa(c.artista)}${c.album ? " · " + escapa(c.album) : ""}</span>
+        <span class="quien">${escapa(c.artista)}${c.album ? " · " + escapa(c.album) : ""}${!ahora && c.subido ? " · " + hace(c.subido) : ""}</span>
         ${c.error ? `<span class="mal">${escapa(c.error)}</span>` : ""}
       </span>
       <span class="dur">${c.sinVideo ? "no disponible" : duracion(c.duracion)}</span>
@@ -242,6 +243,8 @@
     $("live-cuenta").textContent = vista.canciones ? cuantas(vista.canciones.length)
       : vista.grupos ? `${vista.grupos.length} ${vista.tipo}` : "";
     $("live-atras").hidden = !vista.desde;
+    $("live-orden").hidden = !vista.consulta;
+    $("live-orden").setAttribute("aria-pressed", porFecha);
     $("live-renombra").hidden = $("live-borra").hidden = !mia;
     // Poner cincuenta resultados de una busqueda en fila no tiene sentido;
     // un disco o una lista, si.
@@ -433,15 +436,25 @@
     }
     const q = encodeURIComponent(texto);
     const tipo = modo;
+    if (tipo === "youtube") return buscaVideos(texto);
     const d = await pide(`/api/${tipo}?q=${q}`);
     if (!d) return;
     const titulo = `«${texto}»`;
     if (tipo === "temas") ensena({ titulo, entera: true, canciones: d.canciones.map(deCatalogo) }, TEMAS);
     else if (tipo === "canciones") ensena({ titulo, canciones: d.canciones.map(deCatalogo) });
     else if (tipo.startsWith("radio-")) ensena(deRadio(tipo, texto, d));
-    else if (tipo === "youtube") ensena({ titulo, canciones: d.videos.map(deYoutube) });
     else ensena({ titulo, tipo, grupos: d.listas });
   }
+
+  async function buscaVideos(consulta) {
+    const d = await pide(`/api/youtube?q=${encodeURIComponent(consulta)}${porFecha ? "&orden=fecha" : ""}`);
+    if (d) ensena({ titulo: `«${consulta}»`, consulta, canciones: d.videos.map(deYoutube) });
+  }
+  $("live-orden").onclick = () => {
+    porFecha = !porFecha;
+    $("live-orden").setAttribute("aria-pressed", porFecha);
+    buscaVideos(vista.consulta);
+  };
 
   $("live-buscador").onsubmit = e => { e.preventDefault(); buscaLive(); };
 

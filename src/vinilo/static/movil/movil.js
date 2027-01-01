@@ -13,13 +13,14 @@
   let seguir = false;
   let desdeDonde = 0;          // segundo por el que seguir al cargar
 
-  let pagina = "buscar", modo = "canciones", busqueda = 0;
+  let pagina = "buscar", modo = "canciones", busqueda = 0, porFecha = false;
   const vistas = { buscar: null, mias: null };   // `vista.desde` es a donde se vuelve
   let mias = [], enviadas = [], leidas = false;
   const enMusica = new Map();  // clave -> como va su viaje a la app Musica del Mac
 
   // -- hablar con el Mac -----------------------------------------------------
 
+  let relojMac = 0;
   async function pide(url, datos) {
     let r;
     try {
@@ -28,9 +29,12 @@
       });
     } catch {
       corte("No llego a tu Mac. Comprueba que está encendido, con MegaMusic abierta, y que el móvil está en la wifi de casa.");
+      clearTimeout(relojMac);
+      relojMac = setTimeout(() => { if (!document.hidden) lee(); }, 4000);   // hasta que vuelva
       throw Object.assign(new Error("No llego a tu Mac"), { sinMac: true });
     }
     const d = await r.json().catch(() => ({}));
+    alDia(r.headers.get("x-megamusic"));
     if (r.status === 401) {
       corte("Este móvil ya no está conectado. En el Mac, entra en los Ajustes de MegaMusic y escanea otra vez el QR.");
       throw Object.assign(new Error("Este móvil ya no está conectado"), { sinMac: true });
@@ -41,6 +45,18 @@
   }
 
   function corte(texto) { $("corte").textContent = texto; $("corte").hidden = !texto; }
+
+  /* La pagina se abre de la copia que guarda el iPhone, para que salga algo aunque
+   * el Mac no este. Si el Mac tiene otra mas nueva, se cambia, sin cortar la musica. */
+  function alDia(version) {
+    if (!version || version === document.documentElement.dataset.version || !audio.paused) return;
+    try {
+      if (sessionStorage.getItem("renovada") === version) return;   // ya se ha intentado
+      sessionStorage.setItem("renovada", version);
+    } catch { return; }
+    recuerda();
+    fetch(location.href, { cache: "reload" }).then(() => location.reload(), () => {});
+  }
 
   let relojAviso = 0;
   function avisa(texto, mal = false) {
@@ -258,7 +274,7 @@
         <span class="portada">${img(c.portada, 120)}</span>
         <span class="letras">
           <span class="tema">${escapa(c.titulo)}</span>
-          <span class="quien">${ya}${escapa(c.artista)}${c.sinVideo ? " · no disponible" : c.duracion ? " · " + duracion(c.duracion) : ""}</span>
+          <span class="quien">${ya}${escapa(c.artista)}${c.sinVideo ? " · no disponible" : c.duracion ? " · " + duracion(c.duracion) : ""}${c.subido && !c.id ? " · " + hace(c.subido) : ""}</span>
           ${c.error ? `<span class="mal">${escapa(c.error)}</span>` : ""}
         </span>
       </button>${extra}</div>`;
@@ -290,7 +306,8 @@
       return;
     }
     const sonando = cola[actual]?.clave;
-    const mas = v.lista ? `<button class="mando" data-opciones aria-label="Opciones de la lista">⋯</button>` : "";
+    const mas = v.lista ? `<button class="mando" data-opciones aria-label="Opciones de la lista">⋯</button>`
+      : v.consulta ? `<button class="secundario" data-orden aria-pressed="${porFecha}">Más recientes</button>` : "";
     caja.innerHTML = cabeza(v, mas) +
       (v.entera && v.canciones.length ? `<p class="cuenta">${cuantas(v.canciones.length)}</p>
         <div class="acciones"><button class="principal" data-todo>Reproducir</button>
@@ -422,14 +439,20 @@
     if (!texto) return;
     if (PARECE_URL.test(texto)) return avisa("Los enlaces se pegan en el Mac. Aquí, busca por nombre.", true);
     $("texto").blur();   // esconde el teclado
+    if (tipo === "youtube") return buscaVideos(texto);
     carga(async () => {
       const d = await pide(`api/${tipo}?${new URLSearchParams({ q: texto })}`);
       const titulo = `«${texto}»`;
       if (tipo === "temas") return { titulo, entera: true, canciones: d.canciones.map(deCatalogo), desde: TEMAS };
       if (tipo === "canciones") return { titulo, canciones: d.canciones.map(deCatalogo) };
       if (tipo.startsWith("radio-")) return deRadio(tipo, texto, d);
-      if (tipo === "youtube") return { titulo, canciones: d.videos.map(deYoutube) };
       return { titulo, tipo, grupos: d.listas };
+    });
+  }
+  function buscaVideos(consulta) {
+    carga(async () => {
+      const d = await pide(`api/youtube?${new URLSearchParams({ q: consulta, ...(porFecha ? { orden: "fecha" } : {}) })}`);
+      return { titulo: `«${consulta}»`, consulta, canciones: d.videos.map(deYoutube) };
     });
   }
   $("buscador").onsubmit = e => { e.preventDefault(); busca(); };
@@ -457,6 +480,7 @@
     if (!b) return;
     const d = b.dataset;
     if ("atras" in d) ensena(cual, v.desde);
+    else if ("orden" in d) { porFecha = !porFecha; buscaVideos(v.consulta); }
     else if (d.tema) { $("texto").value = d.tema; busca(); }
     else if (d.abre) {
       const g = v.grupos[d.abre];

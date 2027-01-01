@@ -69,6 +69,7 @@
 .live-busca .barra-busca { margin-top: .6rem; }
 #live-cabecera h2 { flex: 1; min-width: 0; }
 #live-cabecera button { flex: none; }
+#live-orden[aria-pressed=true] { color: var(--acento); border-color: var(--acento); }
 @container (max-width: 660px) { #live-cuenta { display: none; } }
 @container (max-width: 560px) {
   #live-cabecera { flex-wrap: wrap; }

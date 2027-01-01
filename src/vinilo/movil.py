@@ -17,6 +17,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import secrets
 import socket
 import subprocess
@@ -149,6 +150,14 @@ def _nombre(request: Request) -> str:
     return "Otro dispositivo"
 
 
+def _version() -> str:
+    """Cambia cuando cambia la interfaz del movil."""
+    suma = hashlib.sha256()
+    for fichero in (STATIC / "movil" / "index.html", *ESTATICOS.values()):
+        suma.update(fichero.read_bytes())
+    return suma.hexdigest()[:12]
+
+
 class _Discreta:
     """Anade cabeceras a todo lo que sale, sin tocar el cuerpo.
 
@@ -156,8 +165,9 @@ class _Discreta:
     audio a medias, que es lo normal al cambiar de cancion.
     """
 
-    def __init__(self, app) -> None:
+    def __init__(self, app, version: str) -> None:
         self.app = app
+        self.version = version.encode()
 
     async def __call__(self, scope, receive, send) -> None:
         async def manda(mensaje):
@@ -167,6 +177,7 @@ class _Discreta:
                     # La llave va en la direccion: que no viaje con las caratulas.
                     (b"referrer-policy", b"no-referrer"),
                     (b"x-content-type-options", b"nosniff"),
+                    (b"x-megamusic", self.version),
                 ]
             await send(mensaje)
 
@@ -181,13 +192,23 @@ def _crea_app() -> FastAPI:
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
-    app.add_middleware(_Discreta)
+    version = _version()
+    app.add_middleware(_Discreta, version=version)
+
+    # El movil guarda la pagina y la abre de ahi: sin el Mac delante, una app de la
+    # pantalla de inicio se quedaria en blanco. Lo usual seria un service worker,
+    # pero exige https. De ponerse al dia se ocupa ella (`alDia` en movil.js).
+    guardable = {"Cache-Control": "private, max-age=31536000"}
+    portada = re.sub(r'"(/estatico/[^"]+)"', rf'"\1?v={version}"',
+                     (STATIC / "movil" / "index.html").read_text(encoding="utf-8")
+                     ).replace("<html ", f'<html data-version="{version}" ', 1)
 
     @app.get("/estatico/{nombre}")
-    async def estatico(nombre: str) -> FileResponse:
+    async def estatico(nombre: str, v: str = "") -> FileResponse:
         if nombre not in ESTATICOS:
             raise HTTPException(404)
-        return FileResponse(ESTATICOS[nombre], headers={"Cache-Control": "no-cache"})
+        return FileResponse(ESTATICOS[nombre],
+                            headers=guardable if v == version else {"Cache-Control": "no-cache"})
 
     @app.get("/")
     async def nadie() -> HTMLResponse:
@@ -217,7 +238,7 @@ def _crea_app() -> FastAPI:
         if not _quien(llave):
             return _pagina("Este móvil ya no está conectado",
                            "<p>En el Mac, entra en los Ajustes de MegaMusic y escanea otra vez el QR.</p>", 401)
-        return FileResponse(STATIC / "movil" / "index.html", headers={"Cache-Control": "no-cache"})
+        return HTMLResponse(portada, headers=guardable)
 
     casa = APIRouter(prefix="/d/{llave}", dependencies=[Depends(_con_llave)])
 

@@ -11,6 +11,17 @@ const duracion = s => {
   return `${m}:${String(r).padStart(2, "0")}`;
 };
 
+/* Hace cuanto se subio un video. YouTube lo da redondeado, asi que aqui tambien. */
+const hace = segundos => {
+  if (!segundos) return "";
+  const dias = Math.floor((Date.now() / 1000 - segundos) / 86400);
+  const di = (n, uno, varios) => `hace ${n} ${n === 1 ? uno : varios}`;
+  return dias < 1 ? "hoy" : dias < 2 ? "ayer" : dias < 14 ? di(dias, "día", "días")
+    : dias < 60 ? di(Math.round(dias / 7), "semana", "semanas")
+    : dias < 365 ? di(Math.round(dias / 30.4), "mes", "meses")
+    : di(Math.floor(dias / 365), "año", "años");
+};
+
 const cuantas = n => `${n} ${n === 1 ? "canción" : "canciones"}`;
 
 const PARECE_URL = /^(https?:\/\/|www\.)|^spotify:/i;
@@ -36,7 +47,7 @@ const deYoutube = v => v.tags ? { ...deCatalogo(v.tags), video_id: v.video_id, s
   : {
     clave: "y" + v.video_id, titulo: v.title,
     artista: (v.uploader || "").replace(/( - Topic|VEVO)$/, ""), album: "",
-    duracion: v.duration, video_id: v.video_id,
+    duracion: v.duration, video_id: v.video_id, subido: v.subido,
     portada: v.video_id ? `https://i.ytimg.com/vi/${v.video_id}/mqdefault.jpg` : "",
     // Sin duracion es una emision en directo o un video caido.
     sinVideo: !v.duration,

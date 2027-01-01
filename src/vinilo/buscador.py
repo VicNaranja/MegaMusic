@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
+import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 from yt_dlp import YoutubeDL
 
@@ -22,6 +24,38 @@ BUSCAR_OPTS = {
     "quiet": True,
     "no_warnings": True,
 }
+
+# Para lo que se ensena tal cual. En espanol, porque si no YouTube traduce los
+# titulos al ingles; y con la fecha, que da redondeada («hace 3 meses»).
+VER_OPTS = {
+    **BUSCAR_OPTS,
+    "extractor_args": {"youtube": {"lang": ["es"]}, "youtubetab": {"approximate_date": [""]}},
+}
+
+# YouTube abrevia: «hace 9 d», «hace 3 sem.», «hace 1 m» (mes; el minuto es «min»).
+_UNIDADES = (("sem", "week"), ("seg", "second"), ("s", "second"), ("min", "minute"),
+             ("m", "month"), ("h", "hour"), ("d", "day"), ("a", "year"))
+
+
+def _en_ingles(texto: str) -> str:
+    """«hace 3 meses» -> «3 months ago», que es lo que yt-dlp sabe leer."""
+    encaja = re.search(r"hace\s+(\d+)\s*([a-zñí]+)", (texto or "").lower())
+    unidad = encaja and next((en for es, en in _UNIDADES if encaja[2].startswith(es)), None)
+    return f"{encaja[1]} {unidad}s ago" if unidad else texto
+
+
+def _ensena_fechas() -> None:
+    """Si una version futura de yt-dlp cambia esto por dentro, se queda sin
+    fechas, pero se sigue buscando igual."""
+    try:
+        from yt_dlp.extractor.youtube._base import YoutubeBaseInfoExtractor as Base
+        original = Base.extract_relative_time.__func__
+    except (ImportError, AttributeError):
+        return
+    Base.extract_relative_time = classmethod(lambda cls, texto: original(cls, _en_ingles(texto)))
+
+
+_ensena_fechas()
 
 # Lo que casi nunca se quiere cuando se pide una cancion de catalogo.
 _SOSPECHOSAS = (
@@ -92,7 +126,43 @@ def normaliza(entrada: dict) -> dict:
         "title": entrada.get("title") or "",
         "uploader": entrada.get("uploader") or entrada.get("channel") or "",
         "duration": entrada.get("duration"),
+        "subido": entrada.get("timestamp"),
     }
+
+
+# YouTube ya no ordena por fecha: se le pide y contesta con lo de siempre. Lo que
+# si respeta son sus filtros de esta semana, este mes y este ano.
+FILTROS_FECHA = ("EgQIAxAB", "EgQIBBAB", "EgQIBRAB")
+
+
+def busca_recientes(consulta: str, cuantos: int = 100) -> list[dict]:
+    """Lo que encaja con la consulta, de lo mas nuevo a lo mas viejo."""
+    consulta = (consulta or "").strip()
+    if not consulta:
+        return []
+    pagina = "https://www.youtube.com/results?" + urllib.parse.urlencode({"search_query": consulta})
+
+    def pide(donde: str) -> list[dict]:
+        with YoutubeDL({**VER_OPTS, "playlistend": 50}) as ydl:
+            resultado = ydl.extract_info(donde, download=False)
+        # Entre los videos se cuelan canales y listas: no tienen duracion.
+        return [normaliza(e) for e in resultado.get("entries") or []
+                if e and e.get("id") and e.get("duration")]
+
+    # La busqueda normal va la ultima, por si de este ano no hay casi nada.
+    sitios = [f"{pagina}&sp={f}" for f in FILTROS_FECHA] + [f"ytsearch50:{consulta}"]
+    with ThreadPoolExecutor(max_workers=len(sitios)) as pool:
+        pedidas = [pool.submit(pide, s) for s in sitios]
+    videos, fallo = {}, None
+    for pedida in pedidas:
+        try:
+            for v in pedida.result():
+                videos.setdefault(v["video_id"], v)
+        except Exception as error:
+            fallo = error   # con las demas sobra
+    if fallo and not videos:
+        raise fallo
+    return sorted(videos.values(), key=lambda v: v["subido"] or 0, reverse=True)[:cuantos]
 
 
 def busca_libre(consulta: str, cuantos: int = 50) -> list[dict]:
@@ -105,7 +175,7 @@ def busca_libre(consulta: str, cuantos: int = 50) -> list[dict]:
     consulta = (consulta or "").strip()
     if not consulta:
         return []
-    with YoutubeDL(BUSCAR_OPTS) as ydl:
+    with YoutubeDL(VER_OPTS) as ydl:
         resultado = ydl.extract_info(f"ytsearch{cuantos}:{consulta}", download=False)
     return [normaliza(e) for e in (resultado.get("entries") or []) if e and e.get("id")]
 

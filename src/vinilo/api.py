@@ -287,10 +287,13 @@ def _empareja(canciones: list[dict], avisa) -> list[dict]:
 
 
 @app.get("/api/youtube")
-async def busca_youtube(q: str, cuantos: int = 50) -> dict:
+async def busca_youtube(q: str, cuantos: int = 50, orden: str = "") -> dict:
     """Busqueda libre en YouTube: lo que devuelva, para elegir a ojo."""
     try:
-        videos = await asyncio.to_thread(buscador.busca_libre, q, cuantos)
+        if orden == "fecha":
+            videos = await asyncio.to_thread(buscador.busca_recientes, q)
+        else:
+            videos = await asyncio.to_thread(buscador.busca_libre, q, cuantos)
     except Exception as error:
         raise HTTPException(502, f"No pude buscar en YouTube: {error}")
     return {"videos": _videos(videos)}
@@ -300,6 +303,7 @@ def _videos(videos: list[dict]) -> list[dict]:
     return [{
         "video_id": v["video_id"], "url": v["url"], "title": v["title"],
         "uploader": v["uploader"], "duration": v["duration"],
+        "subido": v.get("subido"),
         "position": i + 1, "playlist_count": len(videos),
         "available": bool(v["url"]),
     } for i, v in enumerate(videos)]
