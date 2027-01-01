@@ -243,7 +243,11 @@
     $("live-form-renombra").hidden = true;
     $("live-cuenta").textContent = vista.canciones ? cuantas(vista.canciones.length)
       : vista.grupos ? `${vista.grupos.length} ${vista.tipo}` : "";
-    const vuelta = vista.desde ? `Volver a ${vista.desde.titulo}` : "";
+    const { desde } = vista;
+    // Lo mismo buscado en dos pestanas se llama igual: se dice en cual.
+    const donde = desde && desde.titulo === vista.titulo && desde.modo !== vista.modo
+      ? ` en ${$("live-modos").querySelector(`[data-modo-live="${desde.modo}"]`).textContent}` : "";
+    const vuelta = desde ? `Volver a ${desde.titulo}${donde}` : "";
     $("live-atras").hidden = !vuelta || mia || Boolean(vista.enviadas);
     $("live-atras").title = $("live-vuelve").title = `${vuelta} (tecla de retroceso)`;
     $("live-atras").setAttribute("aria-label", vuelta);
@@ -423,13 +427,28 @@
     }
   }
 
-  function ensena(nuevaVista, desde = null) {
+  function ensena(nuevaVista, desde = deAntes(nuevaVista)) {
     if (vista) vista.alto = $("live-resultados").scrollTop;   // por si se vuelve
     // Con que pestana y que texto se llego, para dejarlos igual al volver.
     vista = { modo, texto: $("live-texto").value.trim(), ...nuevaVista, ...(desde ? { desde } : {}) };
-    marcaModo(esMia(vista) ? null : modo);
+    if (!esMia(vista)) modo = vista.modo;
+    marcaModo(marcaDe(vista));
+    let v = vista;   // el camino de vuelta tiene un limite: cada paso guarda sus canciones
+    for (let i = 0; v && i < PASOS; i++) v = v.desde;
+    if (v) delete v.desde;
     pintaVista();
     $("live-resultados").scrollTop = 0;
+  }
+
+  const PASOS = 30;
+  const marcaDe = v => v && !esMia(v) ? v.modo : null;
+
+  /* A donde se vuelve desde una busqueda: a lo que se estaba viendo. Repetir la
+   * misma, o cambiarle el orden, no cuenta como otro paso. */
+  function deAntes({ clave }) {
+    if (clave && vista?.clave === clave) return vista.desde;
+    if (clave && vista?.desde?.clave === clave) return vista.desde.desde;
+    return vista;
   }
 
   /* Con una lista mia delante no hay pestana marcada: no es una busqueda. */
@@ -452,8 +471,9 @@
     if (vista && !esMia(vista)) {
       modo = vista.modo;
       $("live-texto").value = vista.texto;
+      if (vista.consulta) porFecha = vista.porFecha;
     }
-    marcaModo(esMia(vista) ? null : modo);
+    marcaModo(marcaDe(vista));
     pintaVista();
     $("live-resultados").scrollTop = v?.alto || 0;
   }
@@ -461,7 +481,7 @@
   /* Abrir una lista mia no pierde la busqueda: la flecha vuelve a ella. Ir de una
    * lista a otra no apila vistas. */
   const esMia = v => Boolean(v?.lista || v?.enviadas);
-  const deDondeVengo = () => esMia(vista) ? vista.desde : vista;
+  const deDondeVengo = () => (esMia(vista) ? vista.desde : vista) || null;
 
   async function buscaLive() {
     const texto = $("live-texto").value.trim();
@@ -471,7 +491,7 @@
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: texto }),
       });
-      if (d) ensena({ titulo: d.source || "Resultado", entera: true, canciones: d.tracks.map(deYoutube) });
+      if (d) ensena({ titulo: d.source || "Resultado", clave: texto, texto, entera: true, canciones: d.tracks.map(deYoutube) });
       return;
     }
     const q = encodeURIComponent(texto);
@@ -479,16 +499,17 @@
     if (tipo === "youtube") return buscaVideos(texto);
     const d = await pide(`/api/${tipo}?q=${q}`);
     if (!d) return;
-    const titulo = `«${texto}»`;
-    if (tipo === "temas") ensena({ titulo, entera: true, canciones: d.canciones.map(deCatalogo) }, TEMAS);
-    else if (tipo === "canciones") ensena({ titulo, canciones: d.canciones.map(deCatalogo) });
-    else if (tipo.startsWith("radio-")) ensena(deRadio(tipo, texto, d));
-    else ensena({ titulo, tipo, grupos: d.listas });
+    const esta = { titulo: `«${texto}»`, modo: tipo, texto, clave: `${tipo} ${texto}` };
+    if (tipo === "temas") ensena({ ...esta, entera: true, canciones: d.canciones.map(deCatalogo) });
+    else if (tipo === "canciones") ensena({ ...esta, canciones: d.canciones.map(deCatalogo) });
+    else if (tipo.startsWith("radio-")) ensena({ ...esta, ...deRadio(tipo, texto, d) });
+    else ensena({ ...esta, tipo, grupos: d.listas });
   }
 
   async function buscaVideos(consulta) {
     const d = await pide(`/api/youtube?q=${encodeURIComponent(consulta)}${porFecha ? "&orden=fecha" : ""}`);
-    if (d) ensena({ titulo: `«${consulta}»`, consulta, canciones: d.videos.map(deYoutube) });
+    if (d) ensena({ titulo: `«${consulta}»`, modo: "youtube", texto: consulta, clave: `youtube ${consulta}`,
+                    consulta, porFecha, canciones: d.videos.map(deYoutube) });
   }
   $("live-orden").onclick = () => {
     porFecha = !porFecha;
@@ -496,7 +517,7 @@
     buscaVideos(vista.consulta);
   };
 
-  $("live-buscador").onsubmit = e => { e.preventDefault(); buscaLive(); };
+  $("live-buscador").onsubmit = e => { e.preventDefault(); deprestado = true; buscaLive(); };
 
   $("live-modos").onclick = e => {
     const boton = e.target.closest("[data-modo-live]");
@@ -510,11 +531,12 @@
     }
     marcaModo(modo);
     $("live-texto").focus();
+    deprestado = true;
     if (modo === "temas") {   // se entra a elegir; escribir es la otra opcion
       busqueda++;
       $("live-buscando").hidden = true;
       $("live-texto").select();
-      return ensena(TEMAS);
+      return ensena({ ...TEMAS, clave: "generos" });
     }
     buscaLive();   // con algo ya escrito, cambiar de pestana es buscarlo ahi
   };
@@ -522,14 +544,35 @@
   const atras = () => { dejaDeBuscar(); vuelve(vista.desde); };
   $("live-atras").onclick = $("live-vuelve").onclick = atras;
 
+  /* El cursor se queda en el buscador al buscar o al cambiar de pestana, sin que
+   * nadie lo haya pedido: mientras no se toque el texto, eso no es escribir. */
+  let deprestado = false;
+  $("live-texto").addEventListener("input", () => { deprestado = false; });
+  $("live-texto").addEventListener("pointerdown", () => { deprestado = false; });
+  $("live-texto").addEventListener("keydown", e => {
+    if (/^(Arrow|Home|End)/.test(e.key) || (e.metaKey && e.key === "a")) deprestado = false;
+  });
+
   // Retroceso vuelve atras, salvo escribiendo: ahi borra letras, como siempre.
   document.addEventListener("keydown", e => {
     if (e.key !== "Backspace" || e.metaKey || e.ctrlKey || e.altKey || $("live").hidden) return;
-    if (e.target.closest("input:not([type=range], [type=checkbox]), textarea")) return;
+    const campo = e.target.closest("input:not([type=range], [type=checkbox]), textarea");
+    if (campo && !(campo === $("live-texto") && deprestado)) return;
+    if (!$("live-menu").hidden || document.querySelector("dialog[open]")) return;
+    // Una pestana elegida sin llegar a buscar, o una busqueda a medias: se
+    // deshace eso y se sigue viendo lo mismo.
+    const marcada = $("live-modos").querySelector(".activo")?.dataset.modoLive || null;
+    const aMedias = vista && (!$("live-buscando").hidden || marcada !== marcaDe(vista));
+    if (campo && !aMedias && !vista?.desde) return;   // no hay a donde volver: borra
     e.preventDefault();
-    // Con la tecla mantenida no se salta todo de golpe.
-    if (e.repeat || !vista?.desde || !$("live-menu").hidden || document.querySelector("dialog[open]")) return;
-    atras();
+    if (e.repeat) return;   // con la tecla mantenida no se salta todo de golpe
+    campo?.blur();
+    if (aMedias) {
+      dejaDeBuscar();
+      modo = vista.modo;
+      if (!esMia(vista)) $("live-texto").value = vista.texto;
+      marcaModo(marcaDe(vista));
+    } else if (vista?.desde) atras();
   });
 
   $("live-resultados").onclick = async e => {
@@ -549,7 +592,8 @@
       const desde = vista;
       const grupo = vista.grupos[Number(abre.dataset.abre)];
       const d = await pide(`/api/${desde.tipo}/${grupo.id}`);
-      if (d) ensena({ titulo: d.titulo, entera: true, canciones: d.canciones.map(deCatalogo) }, desde);
+      if (d) ensena({ titulo: d.titulo, modo: desde.modo, texto: desde.texto, entera: true,
+                      canciones: d.canciones.map(deCatalogo) }, desde);
       return;
     }
     const mas = e.target.closest("[data-anade]");
@@ -973,7 +1017,7 @@
       const canciones = await relacionadas(c);
       if (mio !== busqueda) return;
       // Pedirlas dos veces seguidas no apila vistas: se vuelve a lo de antes.
-      const desde = vista?.relacionadas ? vista.desde : vista;
+      const desde = (vista?.relacionadas ? vista.desde : vista) || null;
       ensena({ titulo: `Como «${c.titulo}»`, relacionadas: true, entera: true, canciones }, desde);
     } catch (error) {
       avisaLive(error.message, true);
