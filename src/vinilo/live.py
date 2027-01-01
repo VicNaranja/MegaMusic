@@ -209,17 +209,25 @@ def _pide(origen: Fuente, desde: int, hasta: int) -> tuple[bytes, int]:
     return _sin_duracion(origen, desde, datos), int(rango.rpartition("/")[2])
 
 
-def _trozo(video_id: str, desde: int, hasta: int) -> tuple[bytes, int]:
-    """Como `_pide`, pero renovando la URL una vez si YouTube la rechaza."""
+# YouTube rechaza a veces un trozo suelto (403) y lo da un momento despues. El
+# reproductor lleva varios segundos adelantados, asi que da tiempo a insistir.
+ESPERAS = (0, 1, 2.5)
+
+
+def _trozo(video_id: str, desde: int, hasta: int, esperas=ESPERAS) -> tuple[bytes, int]:
+    """Como `_pide`, pero insistiendo con una URL nueva si YouTube la rechaza."""
     origen = fuente(video_id)
-    try:
-        return _pide(origen, desde, hasta)
-    except urllib.error.HTTPError as error:
-        if error.code == 416:
-            raise
-    except (OSError, ValueError):
-        pass
-    return _pide(fuente(video_id, descarta=origen.url), desde, hasta)
+    for espera in esperas:
+        try:
+            return _pide(origen, desde, hasta)
+        except urllib.error.HTTPError as error:
+            if error.code == 416:
+                raise
+        except (OSError, ValueError):
+            pass
+        time.sleep(espera)
+        origen = fuente(video_id, descarta=origen.url)
+    return _pide(origen, desde, hasta)
 
 
 def lee_rango(cabecera: str | None) -> tuple[int, int | None]:
@@ -245,7 +253,9 @@ def abre(video_id: str, desde: int, hasta: int | None) -> tuple[Iterator[bytes],
     que poder decirlo con un error y no con una respuesta cortada.
     """
     limite = desde + TROZO - 1
-    primero, total = _trozo(video_id, desde, limite if hasta is None else min(hasta, limite))
+    # Al empezar no hay nada adelantado: mejor decir pronto que no suena.
+    primero, total = _trozo(video_id, desde, limite if hasta is None else min(hasta, limite),
+                            esperas=ESPERAS[:2])
     fin = total - 1 if hasta is None else min(hasta, total - 1)
 
     def trozos() -> Iterator[bytes]:
