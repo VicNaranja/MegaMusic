@@ -2,6 +2,7 @@
 (() => {
   const audio = $("audio");
   const FALLOS_SEGUIDOS = 3;   // tantas seguidas no son cosa de la cancion
+  const PACIENCIA = 4000;      // lo que se espera antes de dudar de si el Mac esta
 
   // Una sola lista: antes de `actual`, lo que ha sonado; despues, lo que viene.
   let cola = [], actual = -1;
@@ -23,19 +24,35 @@
 
   // -- hablar con el Mac -----------------------------------------------------
 
-  let relojMac = 0;
+  let relojMac = 0, sondeo = null;
+  let repite = null;           // la busqueda que se quedo a medias sin Mac
+
+  /* Hay cosas que al Mac le cuestan de verdad unos segundos, asi que tardar no es
+   * faltar. Para saberlo se le pregunta algo que siempre contesta al momento. */
+  const responde = () => sondeo ??= fetch("api/live/listas", { cache: "no-store", signal: AbortSignal.timeout(3000) })
+    .then(() => true, () => false).finally(() => { sondeo = null; });
+
+  function sinMac() {
+    corte("No llego a tu Mac. Comprueba que está encendido, con MegaMusic abierta, y que el móvil está en la wifi " +
+          "de casa. Si todo está bien, apaga y enciende la wifi del móvil.", true);
+    clearTimeout(relojMac);
+    relojMac = setTimeout(async () => {   // hasta que vuelva
+      if (!document.hidden) await responde() ? lee() : sinMac();
+    }, 4000);
+  }
+
   async function pide(url, datos) {
+    const mando = new AbortController();
+    const reloj = setTimeout(async () => { if (!await responde()) mando.abort(); }, PACIENCIA);
     let r;
     try {
-      r = await fetch(url, datos === undefined ? {} : {
+      r = await fetch(url, { signal: mando.signal, ...(datos === undefined ? {} : {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos),
-      });
+      }) });
     } catch {
-      corte("No llego a tu Mac. Comprueba que está encendido, con MegaMusic abierta, y que el móvil está en la wifi de casa.");
-      clearTimeout(relojMac);
-      relojMac = setTimeout(() => { if (!document.hidden) lee(); }, 4000);   // hasta que vuelva
+      sinMac();
       throw Object.assign(new Error("No llego a tu Mac"), { sinMac: true });
-    }
+    } finally { clearTimeout(reloj); }
     const d = await r.json().catch(() => ({}));
     alDia(r.headers.get("x-megamusic"));
     if (r.status === 401) {
@@ -47,7 +64,26 @@
     return d;
   }
 
-  function corte(texto) { $("corte").textContent = texto; $("corte").hidden = !texto; }
+  function corte(texto, reintentar = false) {
+    if (!texto) { clearTimeout(relojMac); repite = null; }
+    // Solo si cambia: si no, el lector de pantalla lo repetiria cada pocos segundos.
+    if ($("corte-texto").textContent !== texto) $("corte-texto").textContent = texto;
+    $("reintenta").hidden = !reintentar;
+    $("corte").hidden = !texto;
+  }
+
+  $("reintenta").onclick = async e => {
+    const b = e.currentTarget, pendiente = repite;
+    b.disabled = true;
+    b.textContent = "Probando…";
+    const esta = await responde();
+    b.disabled = false;
+    b.textContent = "Reintentar";
+    if (!esta) return avisa("Tu Mac sigue sin contestar", true);
+    lee();
+    miraSiguiendo();
+    if (pendiente && pendiente.mio === busquedas[pendiente.cual]) carga(pendiente.tarea, pendiente.cual);
+  };
 
   /* La pagina se abre de la copia que guarda el iPhone, para que salga algo aunque
    * el Mac no este. Si el Mac tiene otra mas nueva, se cambia, sin cortar la musica. */
@@ -138,6 +174,10 @@
     pintaTodo();
     const lista = prepara(c);
     lista.catch(() => {});
+    setTimeout(async () => {
+      const espera = () => mio === turno && cargando;
+      if (espera() && !await responde() && espera()) sinMac();
+    }, PACIENCIA);
     sonando.then(() => {
       if (mio !== turno) return;
       cargando = false;
@@ -486,6 +526,7 @@
       if (mio === busquedas[cual]) ensena(cual, v);
     } catch (error) {
       if (mio !== busquedas[cual]) return;
+      if (error.sinMac) repite = { tarea, cual, mio };
       pintaVista(cual);   // lo que habia antes
       avisa(error.message, true);
     }
