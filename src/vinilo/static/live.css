@@ -226,9 +226,15 @@
 #live-cabecera .redondo { margin: 0 -.25rem; }
 #live-mis-listas .tema-live { border-bottom: 0; }
 #live-mis-listas .pulsa { padding-right: 1rem; }
-.live > aside > header { gap: .15rem; }
-.live > aside > header h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* El nombre de la seccion se lee siempre entero: si no cabe al lado, los botones van debajo. */
+.live > aside > header { flex-wrap: wrap; justify-content: flex-end; gap: .15rem; }
+.live > aside > header h2 { flex: 1 0 auto; min-width: 6.9em; max-width: 100%; white-space: nowrap; }
 .live > aside > header .secundario { flex: none; padding-left: .4rem; padding-right: .4rem; }
+@container (max-width: 260px) {
+  .live > aside > header { gap: 0; padding-right: .5rem; }
+  .live > aside > header .redondo { width: 24px; }
+  .live > aside > header .secundario { padding: .25rem .3rem; }
+}
 @container (max-width: 215px) {
   .live > aside > header { padding-left: .8rem; padding-right: .3rem; }
   .live > aside > header h2 { font-size: calc(12.5px * var(--letra)); }
@@ -251,7 +257,7 @@
 .hijas .portada { width: 34px; height: 34px; }
 
 /* Mientras se arrastra una lista: su nombre va con el raton y una raya dice donde cae. */
-.arrastra-lista, .arrastra-lista * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+.arrastra-lista, .arrastra-lista *, .arrastra-cancion, .arrastra-cancion * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
 #live-mis-listas .en-mano { opacity: .4; }
 #live-mis-listas .aqui-dentro { background: color-mix(in srgb, var(--acento) 22%, transparent); box-shadow: inset 0 0 0 2px var(--acento); border-radius: 8px; }
 .raya-sitio { position: fixed; z-index: 7; height: 2px; border-radius: 1px; background: var(--acento); pointer-events: none; }
@@ -420,6 +426,40 @@
 }
 #live-dudas[hidden] { display: none; }
 #live-dudas b { margin-left: auto; font-weight: 600; color: var(--acento); }
+
+.vale {
+  display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; margin: 0 .45em; vertical-align: middle; font-style: normal; font-weight: 700;
+  color: var(--ok); background: color-mix(in srgb, var(--ok) 18%, transparent); border-radius: 50%; cursor: pointer;
+}
+.vale:hover { color: #fff; background: var(--ok); }
+
+/* -- Mis listas y Mis artistas, y llevar canciones -- */
+#live-seccion {
+  display: flex; align-items: center; gap: .15rem; max-width: calc(100% + .6rem); margin: 0 -.3rem; padding: .2rem .3rem; font: inherit; color: inherit;
+  background: none; border: 0; border-radius: 6px; cursor: pointer;
+}
+#live-seccion span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#live-seccion svg { flex: none; width: 15px; height: 15px; fill: var(--tenue); }
+#live-seccion:hover { background: var(--panel-alto); }
+#live-seccion:hover svg { fill: var(--acento); }
+:is(.arrastra-lista, .arrastra-cancion) #live-seccion { box-shadow: 0 0 0 1px var(--acento); }
+.live .tema-live.elegida { background: color-mix(in srgb, var(--acento) 20%, transparent); box-shadow: inset 3px 0 0 var(--acento); }
+.live > main { position: relative; }
+#live-elegidas {
+  position: absolute; left: 50%; bottom: .9rem; z-index: 3; transform: translateX(-50%); display: flex; align-items: center; gap: .5rem;
+  max-width: calc(100% - 1.5rem); padding: .45rem .5rem .45rem 1rem; font-size: calc(13px * var(--letra)); white-space: nowrap;
+  background: var(--panel-alto); border: 1px solid var(--borde); border-radius: 999px; box-shadow: 0 10px 30px rgba(0,0,0,.6);
+}
+#live-elegidas[hidden] { display: none; }
+body:has(#live-elegidas:not([hidden])) .aviso-live { margin-bottom: 4rem; pointer-events: none; }   /* que no la tape */
+#live-elegidas .redondo { margin: 0; flex: none; }
+@container (max-width: 460px) {
+  #live-elegidas { gap: .3rem; padding-left: .8rem; font-size: calc(12px * var(--letra)); }
+  #live-elegidas .secundario { padding: .35rem .5rem; font-size: inherit; }
+  #live-elegidas .redondo { width: 26px; }
+}
+#live-resultados.con-elegidas { padding-bottom: 4.5rem; }
+.menu h4 { margin: .5rem .7rem .2rem; font-size: calc(11px * var(--letra)); font-weight: 600; color: var(--tenue); }
 
 /* -- buscar alternativa --------------------------------------------------------- */
 #otras { width: min(40rem, calc(100vw - 2rem)); }

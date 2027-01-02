@@ -42,6 +42,7 @@ const ICONOS = {
   rejilla: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
   filas: "M4 5h4v4H4zM10 6h10v2H10zM4 10h4v4H4zM10 11h10v2H10zM4 15h4v4H4zM10 16h10v2H10z",
   otra: "M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z",
+  seccion: "M16 17v-7h-2v7h-3l4 4 4-4zM9 3 5 7h3v7h2V7h3z",
   lupa: "M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z",
   pliega: "M10 6 8.6 7.4l4.6 4.6-4.6 4.6L10 18l6-6z",
   tele: "M21 3H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM1 18v3h3a3 3 0 0 0-3-3zM1 14v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7zM1 10v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10z",
@@ -175,14 +176,20 @@ const TEMAS = { titulo: "Géneros y ambientes", temas: [
 const cuantasListas = n => `${n} ${n === 1 ? "lista" : "listas"}`;
 const porNombre = new Intl.Collator("es", { sensitivity: "base", numeric: true }).compare;
 
-/* Las que hay en esa carpeta (o sueltas, sin ella), por su nombre o como se han puesto. */
-const listasDe = (mias, carpeta, abc) => {
-  const suyas = mias.filter(l => (l.en || "") === carpeta);
+/* Las listas van en dos secciones, Mis listas y Mis artistas. Las de dentro de una
+ * carpeta estan en la de ella. */
+const SECCION = artistas => artistas ? "Mis artistas" : "Mis listas";
+const esDeArtistas = (mias, l) => Boolean((l.en ? mias.find(x => x.id === l.en) : l)?.artista);
+
+/* Las que hay en esa carpeta (o sueltas en su seccion, sin ella), por su nombre o
+ * como se han puesto. */
+const listasDe = (mias, carpeta, abc, artistas = false) => {
+  const suyas = mias.filter(l => (l.en || "") === carpeta && (carpeta || Boolean(l.artista) === artistas));
   return abc ? suyas.sort((a, b) => porNombre(a.nombre, b.nombre)) : suyas;
 };
 
 /* Todas las que admiten canciones, en el orden en que se ven, con su carpeta. */
-const dondeGuardar = (mias, abc) => listasDe(mias, "", abc).flatMap(l => l.carpeta
+const dondeGuardar = (mias, abc, artistas) => listasDe(mias, "", abc, artistas).flatMap(l => l.carpeta
   ? listasDe(mias, l.id, abc).map(h => ({ ...h, de: l.nombre })) : [l]);
 
 /* Lo que se ve al abrir una lista o una carpeta. De una carpeta, sus listas, y
@@ -218,9 +225,9 @@ const filtro = texto => {
 };
 /* Mis listas por su nombre o el de su carpeta: «camaron leyenda» da con la lista
  * Leyenda de la carpeta Camaron. Si casa la carpeta, sale ella y lo que lleva. */
-function buscaMias(mias, texto, abc) {
+function buscaMias(mias, texto, abc, artistas) {
   const pasa = filtro(texto);
-  return listasDe(mias, "", abc).flatMap(l => !l.carpeta ? (pasa(l.nombre) ? [l] : [])
+  return listasDe(mias, "", abc, artistas).flatMap(l => !l.carpeta ? (pasa(l.nombre) ? [l] : [])
     : [...(pasa(l.nombre) ? [l] : []),
        ...listasDe(mias, l.id, abc).filter(h => pasa(h.nombre, l.nombre)).map(h => ({ ...h, de: l.nombre }))]);
 }

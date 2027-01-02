@@ -65,7 +65,9 @@ input[type=search]:focus, .hoja input:focus { outline: none; border-color: var(-
 
 .cabeza { flex: none; display: flex; align-items: center; gap: .6rem; min-height: 56px; padding: .6rem var(--der) .6rem var(--izq); }
 .cabeza h1, .cabeza h2 { flex: 1; min-width: 0; font-size: 20px; line-height: 1.25; overflow-wrap: anywhere; }
-.cabeza h1 { font-size: 26px; }
+.cabeza h1 { font-size: min(26px, 18vw - 45px); }
+.cabeza h1 button { display: flex; align-items: center; gap: .2rem; padding: 0; font: inherit; color: inherit; background: none; border: 0; white-space: nowrap; }
+.cabeza h1 svg { flex: none; width: 20px; height: 20px; fill: var(--tenue); }
 .cabeza .mando { margin: 0 -.3rem 0 -.7rem; }
 .cabeza .mando[data-lupa], .cabeza .mando[data-opciones] { margin: 0 -.5rem; }
 .cabeza .mando[data-lupa-mias], .cabeza .mando[data-filas] { margin: 0 -.35rem; }

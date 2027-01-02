@@ -107,7 +107,7 @@
       </div>
     </div>
     <header>
-      <h2>Mis listas</h2>
+      <h2><button id="live-seccion"></button></h2>
       <button class="redondo" id="live-lupa-mias" title="Buscar entre mis listas" aria-label="Buscar entre mis listas" aria-expanded="false"></button>
       <button class="redondo" id="live-filas"></button>
       <button class="secundario" id="live-abc" aria-pressed="false">A–Z</button>
@@ -178,6 +178,13 @@
     <button id="live-dudas" aria-pressed="false" hidden></button>
     <div class="rueda" id="live-resultados">
       <div class="vacio">Busca una canción y púlsala: empieza a sonar sin descargarla.</div>
+    </div>
+    <div id="live-elegidas" role="toolbar" aria-label="Canciones seleccionadas" hidden>
+      <span id="live-cuantas" role="status"></span>
+      <button class="secundario" data-elegidas="cola">A la cola</button>
+      <button class="secundario" data-elegidas="guarda">Guardar…</button>
+      <button class="secundario" data-elegidas="saca">Quitar</button>
+      <button class="redondo" data-elegidas="suelta" title="Quitar la selección (Esc)" aria-label="Quitar la selección">✕</button>
     </div>
   </main>
 

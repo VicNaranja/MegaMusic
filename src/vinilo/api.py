@@ -97,11 +97,18 @@ class ListaRequest(BaseModel):
     # Al crearla: si es una carpeta de listas o, si no, en cual va.
     carpeta: bool = False
     en: str = ""
+    artista: bool = False   # en Mis artistas, y no en Mis listas
 
 
 class MoverRequest(BaseModel):
     en: str = ""      # la carpeta; vacio, fuera de todas
     antes: str = ""   # la lista que le queda detras; vacio, al final
+    artista: bool | None = None   # a que seccion; sin decirlo, no cambia
+
+
+class PasarRequest(BaseModel):
+    desde: str
+    claves: list[str]
 
 
 class CancionesRequest(BaseModel):
@@ -920,7 +927,7 @@ async def guarda_cola(request: ColaRequest) -> dict:
 @app.post("/api/live/listas")
 async def crea_lista(request: ListaRequest) -> dict:
     return _con_listas(mis_listas.crea, request.nombre, _sueltas(request.canciones),
-                       request.carpeta, request.en)
+                       request.carpeta, request.en, request.artista)
 
 
 @app.post("/api/live/listas/{lista_id}/renombrar")
@@ -935,12 +942,17 @@ async def borra_lista(lista_id: str) -> dict:
 
 @app.post("/api/live/listas/{lista_id}/mover")
 async def mueve_lista(lista_id: str, request: MoverRequest) -> dict:
-    return _con_listas(mis_listas.mueve, lista_id, request.en, request.antes)
+    return _con_listas(mis_listas.mueve, lista_id, request.en, request.antes, request.artista)
 
 
 @app.post("/api/live/listas/{lista_id}/anadir")
 async def anade_a_lista(lista_id: str, request: CancionesRequest) -> dict:
     return _con_listas(mis_listas.anade, lista_id, _sueltas(request.canciones))
+
+
+@app.post("/api/live/listas/{lista_id}/traer")
+async def trae_a_lista(lista_id: str, request: PasarRequest) -> dict:
+    return _con_listas(mis_listas.pasa, request.desde, lista_id, request.claves)
 
 
 @app.post("/api/live/listas/{lista_id}/quitar")

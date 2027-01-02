@@ -24,6 +24,7 @@
   let abc = false, abcAqui = null;
   // En filas, o con las caratulas en grande a dos columnas. Esto es de cada aparato.
   let filas = false;
+  let artistas = false;   // se ven Mis artistas, y no Mis listas
   try {
     abcAqui = JSON.parse(localStorage.getItem("listas-abc"));
     filas = JSON.parse(localStorage.getItem("listas-filas")) === true;
@@ -452,25 +453,26 @@
     : (l.de ? `${escapa(l.de)} · ` : "") + cuantas(l.canciones.length));
 
   function portadaMias() {
-    return `<header class="cabeza"><h1>Mis listas</h1>${mias.length > 1
+    return `<header class="cabeza"><h1><button data-seccion aria-label="${SECCION(artistas)}. Ver ${SECCION(!artistas)}">${SECCION(artistas)}${icono("seccion")}</button></h1>${mias.length > 1
       ? `<button class="mando" data-lupa-mias aria-label="Buscar entre mis listas" aria-expanded="${buscaLista !== undefined}">${icono("lupa")}</button>
          <button class="mando" data-filas aria-label="${filas ? "Ver las carátulas en grande" : "Ver en filas"}">${icono(filas ? "rejilla" : "filas")}</button>
          <button class="secundario" data-abc aria-pressed="${abc}" aria-label="Por orden alfabético">A–Z</button>` : ""}
       <button class="mando mas" data-nueva aria-label="Nueva lista o carpeta">＋</button></header>` + (buscaLista === undefined ? "" : `<div class="filtra">
-        <input type="search" data-busca-lista value="${escapa(buscaLista)}" placeholder="Buscar entre mis listas"
-          aria-label="Buscar entre mis listas" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></div>`) +
+        <input type="search" data-busca-lista value="${escapa(buscaLista)}" placeholder="Buscar entre ${SECCION(artistas).toLowerCase()}"
+          aria-label="Buscar entre ${SECCION(artistas).toLowerCase()}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></div>`) +
       `<div data-las-mias class="grandes ${rejilla()}">${lasMias()}</div>`;
   }
 
   function lasMias() {
     const n = escucha.todos().length, buscado = buscaLista?.trim();
-    if (buscado) return buscaMias(mias, buscado, abc).map(entradaMia).join("") ||
+    if (buscado) return buscaMias(mias, buscado, abc, artistas).map(entradaMia).join("") ||
       `<div class="vacio">No tienes ninguna lista con «${escapa(buscado)}».</div>`;
-    return (
+    return (artistas ? "" :
       entrada("data-escuchar", `<span class="portada">${icono("escucha")}</span>`, "Para escuchar", cuantosQuedan(n), "ancha") +
-      (siguiendo.length ? entrada("data-siguiendo", `<span class="portada">${icono("sigue")}</span>`, "Siguiendo", cuantosSigo(siguiendo), "ancha") : "") +
-      (listasDe(mias, "", abc).map(entradaMia).join("") ||
-        (leidas ? `<div class="vacio">Todavía no tienes ninguna. Las que crees aquí también salen en el Mac.</div>` : "")));
+      (siguiendo.length ? entrada("data-siguiendo", `<span class="portada">${icono("sigue")}</span>`, "Siguiendo", cuantosSigo(siguiendo), "ancha") : "")) +
+      (listasDe(mias, "", abc, artistas).map(entradaMia).join("") ||
+        (leidas ? `<div class="vacio">${artistas ? "Aquí van las listas de tus artistas, aparte de las demás. Crea una con ＋, o pasa una de Mis listas desde su ⋯."
+          : "Todavía no tienes ninguna. Las que crees aquí también salen en el Mac."}</div>` : ""));
   }
 
   function pintaCola() {
@@ -839,6 +841,7 @@
       pintaVista(cual);
       $(`ver-${cual}`).querySelector("[data-filtro]")?.focus();
     }
+    else if ("seccion" in d) { artistas = !artistas; pintaVista(cual); $(`ver-${cual}`).scrollTop = 0; }
     else if ("filas" in d) {
       filas = !filas;
       try { localStorage.setItem("listas-filas", filas); } catch { /* sin almacen, hasta que se cierre */ }
@@ -940,10 +943,11 @@
   function guardaEn(c) {
     const ya = escucha.guardado(c);
     abreHoja("Guardar en una lista", c.titulo, (esLargo(c)
-      ? opcion("luego", "Para escuchar", { marca: ya ? "✓" : escucha.todos().length, si: ya }) : "") + dondeGuardar(mias, abc).map(l => {
+      ? opcion("luego", "Para escuchar", { marca: ya ? "✓" : escucha.todos().length, si: ya }) : "") + [artistas, !artistas].map(cual => [cual, dondeGuardar(mias, abc, cual)]).map(([cual, suyas]) =>
+      (suyas.length && mias.some(l => l.artista) ? `<h3 class="tramo">${SECCION(cual)}</h3>` : "") + suyas.map(l => {
       const esta = l.canciones.some(x => x.clave === c.clave);
       return opcion(esta ? "saca" : "mete", l.de ? `${l.de} › ${l.nombre}` : l.nombre, { id: l.id, marca: esta ? "✓" : l.canciones.length, si: esta });
-    }).join("") + conNombre("", "Crear"), {
+    }).join("")).join("") + conNombre("", "Crear"), {
       luego: () => paraLuego(c, ya),
       mete: async id => { if (await cambia(id, "anadir", { canciones: [ficha(c)] })) avisa("Guardada"); },
       saca: async id => { if (await cambia(id, "quitar", { claves: [c.clave] })) avisa("Quitada de la lista"); },
@@ -953,10 +957,10 @@
   function opcionesLista(v) {
     abreHoja(v.titulo, cuantas(v.canciones.length),
       (v.canciones.length ? opcion("musica", "Añadir la lista entera a Música") : "") +
-      opcion("mueve", "Mover a una carpeta") +
+      opcion("mueve", "Mover a una carpeta") + otraSeccion(v.lista).boton +
       opcion("nombre", "Cambiar el nombre") + opcion("borra", "Borrar la lista", { clase: "peligro" }), {
         musica: () => listaAMusica(v),
-        mueve: () => mueveLista(v),
+        mueve: () => mueveLista(v), seccion: otraSeccion(v.lista).pasa,
         nombre: () => pideNombre("Cambiar el nombre", v.titulo, "Guardar", nombre => cambia(v.lista, "renombrar", { nombre })),
         borra: () => {
           if (v.canciones.length && !confirm(`¿Borrar «${v.titulo}»? Tiene ${cuantas(v.canciones.length)} y también desaparece del Mac.`)) return;
@@ -965,12 +969,25 @@
       });
   }
 
+  /* Pasarla de Mis listas a Mis artistas, o al reves. */
+  function otraSeccion(id) {
+    const l = mias.find(x => x.id === id), a = !esDeArtistas(mias, l);
+    return {
+      boton: l.en ? "" : opcion("seccion", `Pasar a ${SECCION(a)}`),
+      pasa: async () => {
+        if (!await cambia(id, "mover", { artista: a })) return;
+        artistas = a;
+        avisa(`Está en ${SECCION(a)}`);
+      },
+    };
+  }
+
   function mueveLista(v) {
     const esta = mias.find(l => l.id === v.lista)?.en || "";
     const lleva = async (en, nombre) => {
       if (en !== esta && await cambia(v.lista, "mover", { en })) avisa(en ? `Está en «${nombre}»` : "Está fuera de las carpetas");
     };
-    const carpetas = listasDe(mias, "", abc).filter(l => l.carpeta);
+    const carpetas = [artistas, !artistas].flatMap(cual => listasDe(mias, "", abc, cual)).filter(l => l.carpeta);
     abreHoja("Mover a una carpeta", v.titulo, carpetas.map(l => opcion("a", l.nombre, { id: l.id, marca: l.id === esta ? "✓" : "", si: l.id === esta })).join("") +
       (esta ? opcion("fuera", "Sacar de la carpeta") : "") + conNombre("", "Crear", "Carpeta nueva"), {
         a: id => lleva(id, mias.find(l => l.id === id)?.nombre),
@@ -982,9 +999,10 @@
   }
 
   function opcionesCarpeta(v) {
-    abreHoja(v.titulo, cuantasListas(v.listas.length), opcion("nueva", "Lista nueva aquí dentro") +
+    abreHoja(v.titulo, cuantasListas(v.listas.length), opcion("nueva", "Lista nueva aquí dentro") + otraSeccion(v.carpeta).boton +
       opcion("nombre", "Cambiar el nombre") + opcion("borra", "Borrar la carpeta", { clase: "peligro" }), {
         nueva: () => pideNombre("Lista nueva", "", "Crear", nombre => crea(nombre, [], { en: v.carpeta })),
+        seccion: otraSeccion(v.carpeta).pasa,
         nombre: () => pideNombre("Cambiar el nombre", v.titulo, "Guardar", nombre => cambia(v.carpeta, "renombrar", { nombre }), "Nombre de la carpeta"),
         borra: () => {
           if (v.listas.length && !confirm(`¿Borrar la carpeta «${v.titulo}»? Las listas que tiene dentro no se borran: se quedan fuera.`)) return;
@@ -1026,7 +1044,7 @@
   /* Devuelve la lista creada, o null si no ha podido ser. */
   async function crea(nombre, canciones, donde = {}) {
     try {
-      const d = await pide("api/live/listas", { nombre, canciones: canciones.map(c => ficha(c)), ...donde });
+      const d = await pide("api/live/listas", { nombre, canciones: canciones.map(c => ficha(c)), artista: artistas, ...donde });
       recibe(d);
       return d.resultado;
     } catch (error) { avisa(error.message, true); return null; }

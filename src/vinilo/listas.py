@@ -10,6 +10,9 @@ error que se cuenta: dar por guardado algo que no lo esta seria peor.
 Una carpeta es una lista mas, con `carpeta` y sin canciones; lo que lleva dentro
 la nombra en su `en`. Van todas seguidas, en el orden que les ha dado el usuario.
 Solo hay un nivel: una carpeta no entra en otra.
+
+Las que llevan `artista` salen en Mis artistas, y las demas en Mis listas. Lo que
+va dentro de una carpeta no lo lleva: esta donde este ella.
 """
 
 from __future__ import annotations
@@ -102,7 +105,8 @@ def _nombre(texto: str) -> str:
     return limpio
 
 
-def crea(nombre: str, canciones: list[dict], carpeta: bool = False, en: str = "") -> dict:
+def crea(nombre: str, canciones: list[dict], carpeta: bool = False, en: str = "",
+         artista: bool = False) -> dict:
     listas = todas()
     lista = {"id": uuid.uuid4().hex[:12], "nombre": _nombre(nombre), "canciones": []}
     if carpeta:
@@ -110,6 +114,8 @@ def crea(nombre: str, canciones: list[dict], carpeta: bool = False, en: str = ""
     else:
         _mete(lista, canciones)
         _pon_en(listas, lista, en)
+    if artista and not lista.get("en"):
+        lista["artista"] = True
     listas.append(lista)
     _guarda(listas)
     return lista
@@ -124,10 +130,13 @@ def renombra(lista_id: str, nombre: str) -> None:
 def borra(lista_id: str) -> None:
     """De una carpeta solo se borra ella: lo que tuviera dentro queda fuera."""
     listas = todas()
-    listas.remove(_busca(listas, lista_id))
+    borrada = _busca(listas, lista_id)
+    listas.remove(borrada)
     for lista in listas:
         if lista.get("en") == lista_id:
             del lista["en"]
+            if borrada.get("artista"):
+                lista["artista"] = True
     _guarda(listas)
 
 
@@ -142,11 +151,17 @@ def _pon_en(listas: list[dict], lista: dict, en: str) -> None:
     lista["en"] = en
 
 
-def mueve(lista_id: str, en: str = "", antes: str = "") -> None:
-    """La lleva a esa carpeta (o fuera, sin `en`), delante de `antes` o al final."""
+def mueve(lista_id: str, en: str = "", antes: str = "", artista: bool | None = None) -> None:
+    """La lleva a esa carpeta (o fuera, sin `en`), delante de `antes` o al final.
+    Fuera queda en la seccion que se diga o, si no, en la que estaba."""
     listas = todas()
     lista = _busca(listas, lista_id)
+    if artista is None:
+        artista = bool((_busca(listas, lista["en"]) if lista.get("en") else lista).get("artista"))
     _pon_en(listas, lista, en)
+    lista.pop("artista", None)
+    if artista and not en:
+        lista["artista"] = True
     if antes == lista_id:
         antes = ""
     sitio = _busca(listas, antes) if antes else None
@@ -181,6 +196,19 @@ def quita(lista_id: str, claves: list[str]) -> None:
     lista = _busca(listas, lista_id)
     lista["canciones"] = [c for c in lista["canciones"] if c["clave"] not in claves]
     _guarda(listas)
+
+
+def pasa(desde: str, hasta: str, claves: list[str]) -> int:
+    """Lleva canciones de una lista a otra, de una vez: o esta en una o en la otra."""
+    listas = todas()
+    origen, destino = _busca(listas, desde), _busca(listas, hasta)
+    if origen is destino:
+        return 0
+    van = [c for c in origen["canciones"] if c["clave"] in claves]
+    _mete(destino, van)
+    origen["canciones"] = [c for c in origen["canciones"] if c["clave"] not in claves]
+    _guarda(listas)
+    return len(van)
 
 
 def cambia(clave: str, cancion: dict) -> int:
