@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from concurrent.futures import ThreadPoolExecutor
 
-from . import buscador, canales, config, deezer, escuchar, listas as mis_listas, live, movil, naming, podcasts, spotify, tagger, tele
+from . import alternativas, buscador, canales, config, deezer, escuchar, listas as mis_listas, live, movil, naming, podcasts, spotify, tagger, tele
 from .jobs import Manager
 from .resolver import resolve as resolve_url
 
@@ -83,6 +83,12 @@ class CancionLive(BaseModel):
     audio: str = ""
     # Solo los videos de YouTube: de que canal es.
     canal: str = ""
+    # Solo si su video se ha elegido aparte: con que cancion se compara (titulo,
+    # artista, duracion; `musica` si vino de la app Musica), como se llama el
+    # video, y si falta que el usuario diga que es ese.
+    original: dict | None = None
+    video: str = ""
+    duda: bool = False
 
 
 class ListaRequest(BaseModel):
@@ -104,6 +110,18 @@ class CancionesRequest(BaseModel):
 
 class SeguirRequest(BaseModel):
     sigue: bool
+
+
+class AlternativasRequest(BaseModel):
+    titulo: str
+    artista: str = ""
+    duracion: float | None = None
+    texto: str = ""   # lo que se busca, si no es eso
+
+
+class CambiarRequest(BaseModel):
+    clave: str
+    cancion: CancionLive
 
 
 class ClavesRequest(BaseModel):
@@ -933,6 +951,22 @@ async def quita_de_lista(lista_id: str, request: ClavesRequest) -> dict:
 @app.post("/api/live/listas/{lista_id}/ordenar")
 async def ordena_lista(lista_id: str, request: ClavesRequest) -> dict:
     return _con_listas(mis_listas.ordena, lista_id, request.claves)
+
+
+@app.post("/api/live/alternativas")
+async def busca_alternativas(request: AlternativasRequest) -> dict:
+    try:
+        videos = await asyncio.to_thread(alternativas.busca, request.artista, request.titulo,
+                                         request.duracion, request.texto)
+    except Exception as error:
+        raise HTTPException(502, f"No he podido buscar en YouTube: {error}")
+    return {"videos": videos,
+            "consulta": request.texto or alternativas.consulta(request.artista, request.titulo)}
+
+
+@app.post("/api/live/cambiar")
+async def cambia_cancion(request: CambiarRequest) -> dict:
+    return _con_listas(mis_listas.cambia, request.clave, request.cancion.model_dump())
 
 
 @app.post("/api/live/musica")

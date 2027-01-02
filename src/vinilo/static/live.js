@@ -277,11 +277,13 @@
         <span class="tema">${!ahora && c.nuevo ? `<span class="nuevos">Nuevo · </span>` : ""}${escapa(c.titulo)}</span>
         <span class="quien">${c.canal && !c.id && vista.fuente?.id !== c.canal
           ? `<span class="canal" data-canal="${escapa(c.canal)}" title="Ver los vídeos de este canal">${escapa(c.artista)}</span>`
-          : escapa(c.artista)}${c.album ? " · " + escapa(c.album) : ""}${!ahora && c.subido ? " · " + hace(c.subido) : ""}${quedaDe(c)}</span>
+          : escapa(c.artista)}${c.album ? (c.artista ? " · " : "") + escapa(c.album) : ""}${!ahora && c.subido ? " · " + hace(c.subido) : ""}${quedaDe(c)}</span>
         ${rayaDe(c)}
+        ${!c.id && c.duda ? `<span class="duda" title="${escapa(c.video)}">¿Es esta? ${escapa(c.video)}</span>` : ""}
+        ${!c.id && c.original && c.sinVideo ? `<span class="mal">No he encontrado su vídeo</span>` : ""}
         ${c.error ? `<span class="mal">${escapa(c.error)}</span>` : ""}
       </span>
-      <span class="dur">${c.sinVideo ? "no disponible" : duracion(c.duracion)}</span>
+      <span class="dur">${c.sinVideo ? (c.original ? "" : "no disponible") : duracion(c.duracion)}</span>
     </button>`;
   }
 
@@ -290,6 +292,7 @@
     marcaPagina();
     $("live-cabecera").hidden = !vista;
     if (!vista) {
+      $("live-dudas").hidden = true;
       $("live-vuelve").hidden = true;
       $("live-resultados").innerHTML =
         `<div class="vacio">Busca una canción y púlsala: empieza a sonar sin descargarla.</div>`;
@@ -328,6 +331,12 @@
     $("live-sigue").hidden = !vista.fuente;
     $("live-sigue").setAttribute("aria-pressed", Boolean(vista.sigue));
     $("live-sigue").textContent = vista.sigue ? "✓ Siguiendo" : "Seguir";
+    const dudas = mia ? vista.canciones.filter(porRepasar).length : 0;
+    if (!dudas) vista.dudas = false;
+    $("live-dudas").hidden = !dudas;
+    $("live-dudas").innerHTML = `<span>${dudas === 1 ? "Una canción" : `${dudas} canciones`} por repasar</span>
+      <b>${vista.dudas ? "Ver todas" : dudas === 1 ? "Ver solo esa" : "Ver solo esas"}</b>`;
+    $("live-dudas").setAttribute("aria-pressed", Boolean(vista.dudas));
     $("live-programas").hidden = !MIOS[vista.tipo] || Boolean(vista.mios);
     $("live-programas").textContent = MIOS[vista.tipo]?.titulo;
     $("live-renombra").hidden = $("live-borra").hidden = !mia && !carpeta;
@@ -381,7 +390,9 @@
         ${fila(c, { numero: i })}
         ${mia ? "" : `<button class="redondo" data-guarda="${i}" ${c.sinVideo ? "disabled" : ""}
                 title="Guardar en una lista" aria-label="Guardar «${escapa(c.titulo)}» en una lista">${icono("guarda")}</button>`}
-        ${c.audio ? "" : `<button class="redondo musica" data-musica="${i}" data-musica-de="${escapa(c.clave)}" ${c.sinVideo ? "disabled" : ""}></button>`}
+        ${mia && !c.audio ? `<button class="redondo" data-otra="${i}" title="Buscar alternativa"
+                aria-label="Buscar alternativa a «${escapa(c.titulo)}»">${icono("otra")}</button>` : ""}
+        ${c.audio || mia && c.original?.musica ? "" : `<button class="redondo musica" data-musica="${i}" data-musica-de="${escapa(c.clave)}" ${c.sinVideo ? "disabled" : ""}></button>`}
         <button class="redondo" data-anade="${i}" ${c.sinVideo ? "disabled" : ""}
                 title="Añadir al final de la cola" aria-label="Añadir «${escapa(c.titulo)}» a la cola">＋</button>
         ${mia ? `<button class="redondo" data-saca="${i}" title="Quitar de esta lista"
@@ -409,7 +420,9 @@
   /* En una lista o un disco, no en los resultados de una busqueda. */
   const seFiltra = v => Boolean((v.entera || v.escuchar) && !v.consulta && v.canciones?.length);
   /* Lo que se ve es lo que se pone, se encola o se manda a Musica. */
-  const aLaVista = () => vista.filtro ? vista.canciones.filter(c => pasaCancion(vista.filtro, c)) : vista.canciones;
+  const seVe = c => (!vista.filtro?.trim() || pasaCancion(vista.filtro, c)) && (!vista.dudas || porRepasar(c));
+  const aLaVista = () => vista.canciones.filter(seVe);
+  const porRepasar = c => c.duda || Boolean(c.original && c.sinVideo);
 
   /* Esconde filas en vez de repintarlas: se escribe sin perder el sitio ni parpadeos. */
   function filtraVista() {
@@ -417,13 +430,13 @@
     caja.classList.toggle("filtrando", Boolean(texto));
     caja.querySelector(".sin-nada")?.remove();
     const filas = [...caja.querySelectorAll("[data-clave]")];
-    if (!texto) {
+    if (!texto && !vista.dudas) {
       filas.forEach(f => { f.hidden = Boolean(vista.carpeta); });   // en una carpeta se ven sus listas
       caja.querySelectorAll("[data-de-carpeta]").forEach(f => { f.hidden = false; });
       return;
     }
     let n = 0, listas = 0;
-    filas.forEach((f, i) => { if (!(f.hidden = !pasaCancion(texto, vista.canciones[i]))) n++; });
+    filas.forEach((f, i) => { if (!(f.hidden = !seVe(vista.canciones[i]))) n++; });
     vista.listas?.forEach((l, i) => {
       if (!(caja.querySelectorAll("[data-de-carpeta]")[i].hidden = !filtro(texto)(l.nombre))) listas++;
     });
@@ -489,6 +502,9 @@
             ${clase === "suena-ahora" && tieneImagen(c) ? `
               <button class="redondo" data-video aria-pressed="${verVideo}" title="${verVideo ? "Cerrar el vídeo" : "Ver el vídeo"}"
                       aria-label="${verVideo ? "Cerrar el vídeo" : "Ver el vídeo"}">${icono("video")}</button>` : ""}
+            ${c.error && !c.audio && enMisListas(c) ? `
+              <button class="redondo" data-otra="${c.id}" title="Buscar alternativa"
+                      aria-label="Buscar alternativa a «${escapa(c.titulo)}»">${icono("otra")}</button>` : ""}
             <button class="redondo" data-quita="${c.id}" title="Quitar de la cola"
                     aria-label="Quitar «${escapa(c.titulo)}» de la cola">✕</button>
           </div>`).join("") + `</div>`;
@@ -1056,6 +1072,8 @@
     }
     const guarda = e.target.closest("[data-guarda]");
     if (guarda) return abreMenu(guarda, [vista.canciones[Number(guarda.dataset.guarda)]]);
+    const otra = e.target.closest("[data-otra]");
+    if (otra) return buscaOtras(vista.canciones[Number(otra.dataset.otra)]);
     const musica = e.target.closest("[data-musica]");
     if (musica) return mandaAMusica(vista.canciones[Number(musica.dataset.musica)]);
     const saca = e.target.closest("[data-saca]");
@@ -1086,6 +1104,35 @@
     if (pulsada) ponYa([vista.canciones[Number(pulsada.dataset.suena)]]);
   };
 
+  // -- buscar alternativa a una de mis listas -------------------------------------
+
+  const enMisListas = c => mias.flatMap(l => l.canciones).find(x => x.clave === c.clave);
+
+  // El video de las de catalogo no se guarda: si ha sonado, lo sabe la cola.
+  const buscaOtras = c => abreOtras({ ...c, video_id: c.video_id || cola.find(x => x.clave === c.clave)?.video_id || "" });
+
+  const abreOtras = ventanaDeOtras({
+    volumen: () => $("live-audio").muted ? 0 : $("live-audio").volume,
+    calla() { const sonaba = !audio.paused; audio.pause(); return sonaba; },
+    sigue() { if (audio.cargada && audio.paused) audio.play().catch(() => {}); },
+    avisa: avisaLive,
+    async cambia(vieja, nueva) {
+      recibe(await manda("/api/live/cambiar", { clave: vieja.clave, cancion: nueva }));
+      if (nueva.video_id === vieja.video_id) return;
+      // En la cola, lo mismo. Si era la que estaba puesta, empieza con el nuevo.
+      const puesta = cola[actual]?.clave === vieja.clave && !acabada;
+      const iba = puesta && (cargando || audio.cargada);
+      cola.forEach(c => {
+        if (c.clave === vieja.clave) Object.assign(c, nueva, { lista: null, error: "", segundos: undefined, entero: false, sinVideo: false });
+      });
+      if (!puesta) return pintaTodo();
+      para();
+      if (iba) suena(actual); else pintaTodo();
+    },
+  });
+
+  $("live-dudas").onclick = () => { vista.dudas = !vista.dudas; pintaVista(); $("live-resultados").scrollTop = 0; };
+
   $("live-todo").onclick = () => ponYa(aLaVista());
   $("live-todo-cola").onclick = () => anade(aLaVista());
 
@@ -1093,6 +1140,8 @@
 
   $("live-cola").onclick = e => {
     if (e.target.closest("[data-video]")) return ponVideo(!verVideo);
+    const otra = e.target.closest("[data-otra]");
+    if (otra) return buscaOtras(enMisListas(cola.find(c => c.id === Number(otra.dataset.otra))));
     const fuera = e.target.closest("[data-quita]");
     if (fuera) return quita(Number(fuera.dataset.quita));
     const pulsada = e.target.closest("[data-suena]");
@@ -1218,7 +1267,8 @@
 
   /* Todo cambio devuelve las listas como han quedado: esa es la verdad. */
   function recibe(d) {
-    mias = d.listas;
+    mias = alRecibir(d.listas);
+    deMusicaYa(mias).forEach(c => enMusica.set(c.clave, { como: "hecho" }));
     if (vista?.lista || vista?.carpeta) {
       const suya = vistaDeMia(mias, vista.lista || vista.carpeta, abc);
       if (!suya) return sube();   // borrada
@@ -2098,7 +2148,7 @@
   $("cerrar-live").onclick = () => { $("conectar").close(); cambia(false); };
 
   document.addEventListener("keydown", e => {
-    if ($("live").hidden || e.code !== "Space" || e.target.closest("input, button, textarea")) return;
+    if ($("live").hidden || e.code !== "Space" || e.target.closest("input, button, textarea, dialog")) return;
     e.preventDefault();
     if (cola.length) alterna();
   });

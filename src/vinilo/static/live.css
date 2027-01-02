@@ -412,6 +412,41 @@
 .movil-dado { display: flex; align-items: center; gap: .8rem; padding: .5rem 0; }
 #conectar-cuerpo .apagar { margin: 1.1rem 0 0; padding-top: 1rem; border-top: 1px solid var(--borde); }
 
+.texto .duda { font-size: calc(12px * var(--letra)); color: var(--acento); }
+#live-dudas {
+  display: flex; align-items: center; gap: .8rem; width: 100%; padding: .55rem 1rem; font: inherit; font-size: calc(13px * var(--letra));
+  color: var(--texto); text-align: left; cursor: pointer; border: 0; border-bottom: 1px solid var(--borde);
+  background: color-mix(in srgb, var(--acento) 12%, transparent);
+}
+#live-dudas[hidden] { display: none; }
+#live-dudas b { margin-left: auto; font-weight: 600; color: var(--acento); }
+
+/* -- buscar alternativa --------------------------------------------------------- */
+#otras { width: min(40rem, calc(100vw - 2rem)); }
+#otras[open] { display: flex; flex-direction: column; overflow: hidden; }
+#otras-mia { margin: 0; padding: .8rem 1.2rem 0; color: var(--tenue); font-size: calc(13px * var(--letra)); }
+#otras-busca { display: flex; gap: .5rem; padding: .6rem 1.2rem .8rem; }
+#otras-texto {
+  flex: 1; min-width: 0; padding: .5rem .7rem; font: inherit; color: var(--texto);
+  background: var(--fondo); border: 1px solid var(--borde); border-radius: 8px;
+}
+#otras-prueba { flex: none; padding: 0 1.2rem .6rem; }
+#otras-prueba .imagen { max-width: 22rem; margin: 0 auto .4rem; border-radius: 8px; }
+.otras-barra { display: flex; align-items: center; gap: .6rem; max-width: 22rem; margin: 0 auto; font-size: calc(11px * var(--letra)); color: var(--tenue); font-variant-numeric: tabular-nums; }
+.otras-barra input { flex: 1; min-width: 0; }
+#otras-estado { padding: .6rem 1.2rem 1.4rem; color: var(--tenue); }
+#otras-lista { min-height: 0; overflow-y: auto; border-top: 1px solid var(--borde); }
+.otra { display: flex; align-items: center; padding-right: 1.2rem; }
+.otra + .otra { border-top: 1px solid color-mix(in srgb, var(--borde) 50%, transparent); }
+.otra .pulsa { flex: 1; min-width: 0; padding-left: 1.2rem; }
+.otra .portada { width: 72px; height: 41px; }
+.otra.probando { background: color-mix(in srgb, var(--acento) 14%, transparent); }
+.otra.probando .portada svg { opacity: 1; }
+.otra.la-de-ahora { position: sticky; top: 0; z-index: 1; background: var(--panel-alto); }
+.otra .tema { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+.otra .secundario { flex: none; }
+.ahora-esta { flex: none; color: var(--tenue); font-size: calc(12px * var(--letra)); }
+
 /* -- el video de lo que suena -------------------------------------------------- */
 .imagen {
   position: relative; margin: .3rem 1rem .8rem; aspect-ratio: 16 / 9;

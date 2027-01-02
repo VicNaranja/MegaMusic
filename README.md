@@ -32,6 +32,7 @@ La app se abre en Live, un reproductor a tres columnas (o a una, como en el móv
 - **Canales** de YouTube: pulsa el nombre del canal en cualquier vídeo, o búscalo eligiendo *Canales* en el buscador, y verás sus vídeos del más nuevo al más viejo, con *Solo largos*. Sin Shorts ni directos.
 - **Siguiendo** junta los podcasts y los canales que sigues, y dice cuáles traen algo nuevo.
 - **Mis listas**: guarda canciones en tus propias listas, ordénalas y reprodúcelas. Se guarda la referencia, no el audio. Puedes juntarlas en **carpetas** (un artista con una lista por disco) arrastrándolas, verlas en tu orden o de la A a la Z, y buscar dentro de una con la lupa o ⌘F. En el móvil y con la ventana estrecha salen con la carátula en grande, a dos columnas, o en filas si lo prefieres.
+- **Buscar alternativa** (↻ en cada canción de tus listas, de momento en el Mac): busca otros vídeos de la misma canción, los escuchas ahí mismo y el que elijas ocupa su sitio. Sirve cuando no es la buena o la han borrado de YouTube.
 - **Añadir a Música** una canción (♪) o una lista entera: descarga el MP3 con sus tags y lo importa, todo de un clic. Las que ya has mandado quedan marcadas y avisa si vas a repetir.
 - **Relacionadas**: canciones parecidas a la que suena, según el mix de YouTube. Con *Seguir con relacionadas* la cola no se acaba nunca.
 - El ancho de las columnas se cambia arrastrando los separadores, y el tamaño de la letra con Control (o Cmd) y `+`, `-` o `0`.
@@ -62,6 +63,7 @@ Es un servidor local en Python (FastAPI) con una interfaz web sin frameworks (HT
 | Pieza | Qué hace |
 |---|---|
 | [`deezer.py`](src/vinilo/deezer.py) | Busca listas y discos en la API pública de Deezer. Solo metadatos. |
+| [`alternativas.py`](src/vinilo/alternativas.py) | Otros vídeos para una canción: los ordena por nombre, duración y si tienen imagen en movimiento. |
 | [`buscador.py`](src/vinilo/buscador.py) | Encuentra en YouTube el vídeo que corresponde a una canción de catálogo. |
 | [`resolver.py`](src/vinilo/resolver.py) | Convierte una URL de YouTube en la lista de vídeos que contiene, sin descargar nada. |
 | [`downloader.py`](src/vinilo/downloader.py) | Descarga el audio y lo pasa a MP3 con yt-dlp y ffmpeg. |

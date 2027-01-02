@@ -361,7 +361,7 @@
         <span class="portada">${img(c.portada, 120)}</span>
         <span class="letras">
           <span class="tema">${c.nuevo && !c.id ? `<span class="nuevos">Nuevo · </span>` : ""}${escapa(c.titulo)}</span>
-          <span class="quien">${ya}${escapa(c.artista)}${c.sinVideo ? " · no disponible" : c.duracion ? " · " + duracion(c.duracion) : ""}${c.subido && !c.id ? " · " + hace(c.subido) : ""}${quedaDe(c)}</span>
+          <span class="quien">${ya}${[escapa(c.artista), c.sinVideo ? "no disponible" : duracion(c.duracion), c.subido && !c.id && hace(c.subido)].filter(Boolean).join(" · ")}${quedaDe(c)}</span>
           ${rayaDe(c)}
           ${c.error ? `<span class="mal">${escapa(c.error)}</span>` : ""}
         </span>
@@ -504,7 +504,7 @@
     }
     $("mini-tema").textContent = $("tema").textContent = c?.titulo || "";
     $("mini-quien").textContent = c?.error || c?.artista || "";
-    $("quien").textContent = c ? c.artista + (c.album ? ` · ${c.album}` : "") : "";
+    $("quien").textContent = c ? [c.artista, c.album].filter(Boolean).join(" · ") : "";
     $("mal").textContent = c?.error || "";
     for (const id of ["mini-play", "play", "imagen-play"]) {
       const debe = sonando ? "pausa" : "suena";
@@ -1001,7 +1001,8 @@
   // -- mis listas, que viven en el Mac ------------------------------------------------------------
 
   function recibe(d) {
-    mias = d.listas;
+    mias = alRecibir(d.listas);
+    deMusicaYa(mias).forEach(c => enMusica.set(c.clave, { como: "hecho" }));
     abc = abcAqui ?? d.abc ?? abc;
     leidas = true;
     d.en_musica?.forEach(c => { if (enMusica.get(c.clave)?.como !== "baja") enMusica.set(c.clave, { como: "hecho" }); });

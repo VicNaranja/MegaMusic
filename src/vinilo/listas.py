@@ -183,6 +183,24 @@ def quita(lista_id: str, claves: list[str]) -> None:
     _guarda(listas)
 
 
+def cambia(clave: str, cancion: dict) -> int:
+    """Pone una cancion en el sitio de otra, en todas las listas donde este."""
+    listas = todas()
+    cambiadas = 0
+    for lista in listas:
+        for i, c in enumerate(lista["canciones"]):
+            if c["clave"] != clave:
+                continue
+            if cancion["clave"] != clave and any(o["clave"] == cancion["clave"] for o in lista["canciones"]):
+                raise ValueError(f"Ese vídeo ya está en «{lista['nombre']}»")
+            lista["canciones"][i] = cancion
+            cambiadas += 1
+    if not cambiadas:
+        raise NoEsta("Esa canción ya no está en tus listas")
+    _guarda(listas)
+    return cambiadas
+
+
 def ordena(lista_id: str, claves: list[str]) -> None:
     """Pone las canciones en ese orden. Las que no se nombren van al final."""
     listas = todas()

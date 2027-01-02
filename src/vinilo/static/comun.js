@@ -41,6 +41,7 @@ const ICONOS = {
   carpeta: "M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z",
   rejilla: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
   filas: "M4 5h4v4H4zM10 6h10v2H10zM4 10h4v4H4zM10 11h10v2H10zM4 15h4v4H4zM10 16h10v2H10z",
+  otra: "M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z",
   lupa: "M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z",
   pliega: "M10 6 8.6 7.4l4.6 4.6-4.6 4.6L10 18l6-6z",
   tele: "M21 3H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM1 18v3h3a3 3 0 0 0-3-3zM1 14v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7zM1 10v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10z",
@@ -105,9 +106,29 @@ const deRadio = (tipo, texto, d) => ({
 const ficha = (c, conVideo = false) => ({
   clave: c.clave, titulo: c.titulo, artista: c.artista || "", album: c.album || "",
   duracion: c.duracion ?? null, portada: c.portada || null,
-  video_id: !c.tags || conVideo ? c.video_id || "" : "", tags: c.tags || null,
+  video_id: !c.tags || c.original || conVideo ? c.video_id || "" : "", tags: c.tags || null,
+  ...(c.original ? { original: c.original, video: c.video || "", duda: Boolean(c.duda) } : {}),
   ...(c.audio ? { audio: c.audio } : {}), ...(c.canal ? { canal: c.canal } : {}),
 });
+
+/* La misma cancion con el video `v`. Conserva su nombre, salvo que fuera el del
+ * propio video, y recuerda siempre la primera: con esa se compara. */
+function conOtroVideo(c, v) {
+  const nuevo = deYoutube(v), propia = c.tags || c.original?.musica;
+  return {
+    ...ficha(propia ? c : nuevo), video_id: v.video_id, duracion: v.duration,
+    portada: c.tags ? c.portada : nuevo.portada, video: v.title, duda: false,
+    original: c.original || { titulo: c.titulo, artista: c.artista || "", duracion: c.duracion ?? null },
+  };
+}
+
+/* Las listas, como llegan: las que vinieron de Musica y no tienen video se ven,
+ * pero no suenan. */
+const alRecibir = listas => {
+  listas.forEach(l => l.canciones.forEach(c => { if (c.original && !c.video_id) c.sinVideo = true; }));
+  return listas;
+};
+const deMusicaYa = listas => listas.flatMap(l => l.canciones).filter(c => c.original?.musica);
 
 /* Las caratulas de catalogo y de podcasts vienen grandes; en una fila de 40 sobra. */
 const portada = (url, lado) => (url || "").replace(/\/\d+x\d+(-|bb)/, `/${lado}x${lado}$1`);

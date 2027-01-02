@@ -175,6 +175,7 @@
       <input id="live-filtro" aria-label="Buscar aquí dentro" autocomplete="off" spellcheck="false">
       <button class="redondo" id="live-filtra-cierra" title="Dejar de buscar (Esc)" aria-label="Dejar de buscar">✕</button>
     </div>
+    <button id="live-dudas" aria-pressed="false" hidden></button>
     <div class="rueda" id="live-resultados">
       <div class="vacio">Busca una canción y púlsala: empieza a sonar sin descargarla.</div>
     </div>
@@ -250,6 +251,24 @@
       <button class="redondo" id="live-sin-video" title="Cerrar el vídeo" aria-label="Cerrar el vídeo">✕</button>
     </div>
   </div>
+  <dialog class="conectar" id="otras" aria-labelledby="otras-titulo">
+    <header>
+      <h2 id="otras-titulo">Buscar alternativa</h2>
+      <button class="redondo" id="otras-cierra" title="Cerrar (Esc)" aria-label="Cerrar">✕</button>
+    </header>
+    <p id="otras-mia"></p>
+    <form id="otras-busca">
+      <input id="otras-texto" aria-label="Qué buscar en YouTube" autocomplete="off" spellcheck="false">
+      <button class="secundario">Buscar</button>
+    </form>
+    <div id="otras-prueba" hidden>
+      <div class="imagen" id="otras-imagen"><p>Este vídeo no se puede ver aquí.</p></div>
+      <div class="otras-barra"><span id="otras-ahora">0:00</span>
+        <input type="range" id="otras-avance" min="0" max="1" step="0.1" value="0" aria-label="Posición"></div>
+    </div>
+    <div id="otras-estado" role="status"></div>
+    <div id="otras-lista"></div>
+  </dialog>
   <dialog class="conectar" id="conectar" aria-labelledby="conectar-titulo">
     <header>
       <h2 id="conectar-titulo">Ajustes</h2>
@@ -269,6 +288,7 @@
 <script src="/static/comun.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/tele.js"></script>
+<script src="/static/otras.js"></script>
 <script src="/static/live.js"></script>
 <script src="/static/conectar.js"></script>
 </html>
