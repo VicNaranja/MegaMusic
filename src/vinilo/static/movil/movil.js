@@ -1391,6 +1391,61 @@
   };
   $("grande-cierra").onclick = () => $("grande").close();
   $("grande").addEventListener("close", () => document.body.append($("aviso")));
+
+  /* Deslizar hacia abajo hace lo que la flecha. El reproductor sigue al dedo, y si
+   * se suelta pronto vuelve a su sitio. */
+  (() => {
+    const grande = $("grande");
+    const ARRANQUE = 8, BASTA = 130, RAPIDO = .5;   // px, px y px por milisegundo
+    let toque = null, yendo = false;
+
+    function mueve(donde, luego) {
+      yendo = true;
+      const quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      grande.style.transition = quieto ? "" : "transform .2s ease-out";
+      grande.style.transform = donde;
+      setTimeout(() => {
+        yendo = false;
+        grande.style.transition = grande.style.transform = "";
+        luego?.();
+      }, quieto ? 0 : 200);
+    }
+
+    grande.addEventListener("touchstart", e => {
+      // Ni con dos dedos, ni en las barras, ni con el video tumbado a mano, que tiene el abajo a un lado.
+      toque = e.touches.length === 1 && !yendo && !girado && grande.scrollTop <= 0 && !e.target.closest("input")
+        ? { x: e.touches[0].clientX, y: e.touches[0].clientY, baja: 0, antes: e.timeStamp, ritmo: 0, va: false } : null;
+    }, { passive: true });
+
+    grande.addEventListener("touchmove", e => {
+      if (!toque) return;
+      const dx = e.touches[0].clientX - toque.x, dy = e.touches[0].clientY - toque.y;
+      if (!toque.va) {
+        if (Math.hypot(dx, dy) < ARRANQUE) return;
+        if (dy < Math.abs(dx)) { toque = null; return; }   // va a otra cosa
+        toque.va = true;
+        toque.y += ARRANQUE;   // que no de un salto al empezar
+        grande.style.transition = "";
+      }
+      e.preventDefault();      // ni se desplaza la pagina ni cuenta como pulsar
+      const baja = Math.max(0, e.touches[0].clientY - toque.y);
+      toque.ritmo = (baja - toque.baja) / Math.max(1, e.timeStamp - toque.antes);
+      toque.baja = baja;
+      toque.antes = e.timeStamp;
+      grande.style.transform = `translateY(${baja}px)`;
+    }, { passive: false });
+
+    const suelta = e => {
+      const t = toque;
+      toque = null;
+      if (!t?.va) return;
+      const lanzado = t.ritmo > RAPIDO && e.timeStamp - t.antes < 80;
+      if (e.type === "touchend" && (t.baja > BASTA || lanzado)) mueve("translateY(100%)", () => grande.close());
+      else mueve("translateY(0)");
+    };
+    grande.addEventListener("touchend", suelta);
+    grande.addEventListener("touchcancel", suelta);
+  })();
   hoja.addEventListener("close", () => document.body.append($("aviso")));
   $("guarda").onclick = () => guardaEn(cola[actual]);
   $("musica").onclick = () => aMusica(cola[actual]);

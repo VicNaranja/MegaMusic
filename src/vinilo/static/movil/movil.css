@@ -165,7 +165,7 @@ nav [aria-current] { color: var(--acento); }
 /* -- el reproductor entero -- */
 dialog { color: var(--texto); border: 0; }
 .grande {
-  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; overflow-y: auto;
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; overflow-y: auto; overscroll-behavior: none;
   background-color: var(--fondo); padding: env(safe-area-inset-top) 1.6rem calc(env(safe-area-inset-bottom) + 1rem);
 }
 .grande[open] { display: flex; flex-direction: column; justify-content: space-evenly; gap: .8rem; }
