@@ -1,5 +1,7 @@
 // Buscar alternativa: otros videos para una cancion de mis listas. Se oyen aqui
 // mismo, con su propio <audio>: lo que sonaba espera en pausa y sigue al cerrar.
+// Las que vinieron de Musica tienen ademas la del disco: va como un video mas, con
+// `disco` y sin `video_id`.
 function ventanaDeOtras({ volumen, calla, sigue, cambia, avisa }) {
   const dialogo = $("otras"), lista = $("otras-lista"), texto = $("otras-texto"), barra = $("otras-avance");
   const prueba = new Audio(), caja = $("otras-imagen"), ponImagen = sigueImagen(prueba, caja);
@@ -11,6 +13,9 @@ function ventanaDeOtras({ volumen, calla, sigue, cambia, avisa }) {
   let callada = false;   // si se ha parado lo que sonaba
 
   const suya = () => c.original || c;   // con la que se compara: la primera que hubo
+  const cual = v => v.disco ? "disco" : v.video_id;
+  const laDelDisco = () => conRespaldo(c)
+    ? [{ disco: true, video_id: "", title: "La de tu disco", uploader: "", duration: suya().duracion }] : [];
 
   function diferencia(v) {
     const mia = suya().duracion;
@@ -21,15 +26,15 @@ function ventanaDeOtras({ volumen, calla, sigue, cambia, avisa }) {
 
   function pinta() {
     lista.innerHTML = videos.map((v, i) => {
-      const esta = v.video_id === c.video_id, suena = v.video_id === probando;
+      const esta = v.video_id === c.video_id, suena = cual(v) === probando;
       return `<div class="otra ${esta ? "la-de-ahora" : ""} ${suena ? "probando" : ""}">
         <button class="pulsa" data-prueba="${i}" title="${suena && !prueba.paused ? "Parar" : "Escuchar"}: ${escapa(v.title)}">
-          <span class="portada">${img(`https://i.ytimg.com/vi/${v.video_id}/mqdefault.jpg`, 120)}${icono(suena && !prueba.paused ? "pausa" : "suena")}</span>
+          <span class="portada">${v.disco ? "" : img(`https://i.ytimg.com/vi/${v.video_id}/mqdefault.jpg`, 120)}${icono(suena && !prueba.paused ? "pausa" : "suena")}</span>
           <span class="texto">
             <span class="tema">${escapa(v.title)}</span>
-            <span class="quien">${escapa(v.uploader)}</span>
-            ${v.video_id === fallo ? `<span class="mal">No se puede escuchar</span>` : `<span class="quien">${
-              [diferencia(v), v.mueve === true ? "vídeo" : v.mueve === false ? "imagen fija" : ""].filter(Boolean).join(" · ")}</span>`}
+            ${v.disco ? "" : `<span class="quien">${escapa(v.uploader)}</span>`}
+            ${cual(v) === fallo ? `<span class="mal">No se puede escuchar</span>` : `<span class="quien">${
+              [v.disco ? `${duracion(v.duration)} · el archivo que tienes en Música, sin vídeo` : diferencia(v), v.mueve === true ? "vídeo" : v.mueve === false ? "imagen fija" : ""].filter(Boolean).join(" · ")}</span>`}
           </span>
         </button>
         ${esta && !c.duda ? `<span class="ahora-esta">La de ahora</span>`
@@ -49,16 +54,22 @@ function ventanaDeOtras({ volumen, calla, sigue, cambia, avisa }) {
   }
 
   async function escucha(v) {
-    if (v.video_id === probando) return prueba.paused ? prueba.play().catch(() => {}) : prueba.pause();
+    if (cual(v) === probando) return prueba.paused ? prueba.play().catch(() => {}) : prueba.pause();
     para();
     const mio = turno;
     if (calla()) callada = true;
-    probando = v.video_id;
+    probando = cual(v);
     fallo = "";
     $("otras-prueba").hidden = false;
+    caja.hidden = Boolean(v.disco);
     caja.classList.add("cargando");
     pinta();
     try {
+      if (v.disco) {
+        prueba.volume = volumen();
+        prueba.src = `/${audioDe({ ...c, video_id: "" })}`;
+        return await prueba.play();
+      }
       const r = await fetch("/api/live/prepara", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ video_id: v.video_id, duration: v.duration }) });
       if (!r.ok) throw new Error();
@@ -70,7 +81,7 @@ function ventanaDeOtras({ volumen, calla, sigue, cambia, avisa }) {
     } catch (error) {
       if (mio !== turno || error.name === "AbortError") return;
       para();
-      fallo = v.video_id;
+      fallo = cual(v);
       pinta();
     }
   }
@@ -78,7 +89,7 @@ function ventanaDeOtras({ volumen, calla, sigue, cambia, avisa }) {
   async function busca(pregunta = "") {
     const mia = ++busqueda;
     para();
-    videos = [];
+    videos = laDelDisco();   // esta ya, sin esperar a YouTube
     pinta();
     $("otras-estado").textContent = "Buscando en YouTube…";
     $("otras-estado").hidden = false;
@@ -90,7 +101,8 @@ function ventanaDeOtras({ volumen, calla, sigue, cambia, avisa }) {
       if (mia !== busqueda) return;
       if (!r.ok) throw new Error(d.detail || "No he podido buscar en YouTube");
       if (!texto.value) texto.value = d.consulta;
-      videos = d.videos;
+      const disco = videos.find(v => v.disco);
+      videos = disco ? [disco, ...d.videos] : d.videos;
       // La de ahora va la primera, aunque no haya salido: con ella se compara.
       if (c.video_id) {
         const esta = videos.find(v => v.video_id === c.video_id) ||
@@ -113,9 +125,11 @@ function ventanaDeOtras({ volumen, calla, sigue, cambia, avisa }) {
     usa.disabled = true;
     const v = videos[Number(usa.dataset.usa)], misma = v.video_id === c.video_id;
     try {
-      await cambia(c, misma ? { ...ficha(c), duda: false } : conOtroVideo(c, v));
+      await cambia(c, misma ? { ...ficha(c), duda: false }
+        : v.disco ? { ...ficha(c), video_id: "", video: "", portada: null, duracion: v.duration, duda: false }
+        : conOtroVideo(c, v));
       dialogo.close();
-      avisa(misma ? "Anotado: es la buena" : "Cambiada");
+      avisa(misma ? "Anotado: es la buena" : v.disco ? "Ahora suena la de tu disco" : "Cambiada");
     } catch (error) {
       usa.disabled = false;
       $("otras-estado").textContent = error.message;
