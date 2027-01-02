@@ -5,10 +5,12 @@ pestanas: por dentro sigue siendo la misma web local, por fuera es una app.
 """
 
 import multiprocessing
+import os
 import sys
 import threading
 
 import webview
+from Foundation import NSUserDefaults
 
 from vinilo import api, config, tele
 
@@ -26,7 +28,7 @@ def _recuerda_ventana(window) -> None:
     window.native.setFrameAutosaveName_("principal")
 
 
-def main() -> int:
+def main() -> int | None:
     puerto = api.puerto_libre()
 
     # uvicorn bloquea, y en macOS la ventana tiene que vivir en el hilo
@@ -48,7 +50,18 @@ def main() -> int:
     # Con Cmd+Q el proceso acaba ahi mismo: despues de start() ya no se llega.
     ventana.events.closing += tele.al_cerrar
     webview.start()  # bloquea hasta que se cierra la ventana
-    return 0
+    _sal()
+
+
+def _sal() -> None:
+    """Acaba ya, sin que Python se desmonte antes.
+
+    El servidor sigue vivo en su hilo: si uno de sus temporizadores salta con
+    Python a medio desmontar, macOS avisa de que la app se ha cerrado
+    inesperadamente. Con Cmd+Q tampoco se desmonta nada.
+    """
+    NSUserDefaults.standardUserDefaults().synchronize()   # el tamano de la ventana
+    os._exit(0)
 
 
 if __name__ == "__main__":
