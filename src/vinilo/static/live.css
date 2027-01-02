@@ -334,6 +334,7 @@
 .imagen:hover .sobre, .imagen:focus-within .sobre, .cine:not(.quieto) .sobre { opacity: 1; }
 #live-cola .imagen .redondo { margin: 0; width: 30px; height: 30px; color: #fff; background: rgba(0,0,0,.6); }
 #live-cola .imagen .redondo:hover { background: var(--acento); }
+.imagen .redondo[hidden] { display: none; }
 .imagen .redondo svg { width: 20px; height: 20px; }
 #live-cola [data-video][aria-pressed=true] { color: var(--acento); }
 

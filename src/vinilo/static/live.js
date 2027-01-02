@@ -421,6 +421,7 @@
 
   let verVideo = false;
   let cine = false;       // llenando la app
+  let desdeCine = 0;
   const caja = $("live-imagen");
   const ponImagen = sigueImagen(audio, caja);
   const tieneImagen = c => porPartes && !c.audio && !c.error;
@@ -431,7 +432,8 @@
     const c = cola[actual];
     const fila = verVideo && !acabada && c && tieneImagen(c) && !$("live").hidden
       && $("live-cola").querySelector(".tema-live.suena-ahora");
-    if (fila) fila.after(caja); else caja.remove();
+    if (!fila) caja.remove();
+    else if (fila.nextElementSibling !== caja) fila.after(caja);
     if (!fila && cine) ponCine(false);
     // Mientras carga el sonido no hay a que ir a la par.
     ponImagen(fila && !cargando && c.video_id ? c.video_id : "", cine ? 720 : 480);
@@ -455,10 +457,12 @@
   function ponCine(si) {
     if (cine === si) return;
     cine = si;
+    desdeCine = performance.now();
     $("live").classList.toggle("cine", si);
-    $("live-amplia").innerHTML = icono(si ? "reduce" : "amplia");
-    $("live-amplia").title = si ? "Volver a la cola (Esc)" : "Ver en grande";
-    $("live-amplia").setAttribute("aria-label", si ? "Volver a la cola" : "Ver en grande");
+    $("live-amplia").hidden = si;
+    $("live-sin-video").innerHTML = si ? icono("reduce") : "✕";
+    $("live-sin-video").title = si ? "Volver a la cola (Esc)" : "Cerrar el vídeo";
+    $("live-sin-video").setAttribute("aria-label", si ? "Volver a la cola" : "Cerrar el vídeo");
     if (!$("live-menu").hidden) cierraMenu();
     document.activeElement?.blur();   // para que el espacio pause y no pulse un boton
     despierta();
@@ -1292,10 +1296,22 @@
   $("live-amplia").innerHTML = icono("amplia");
   $("live-amplia").title = "Ver en grande";
   $("live-amplia").setAttribute("aria-label", "Ver en grande");
-  $("live-amplia").onclick = () => ponCine(!cine);
-  $("live-sin-video").onclick = () => ponVideo(false);
-  // En pequeno, pulsarlo lo agranda; en grande, lo para y lo sigue, como en cualquier otro.
-  caja.onclick = e => { if (!e.target.closest("button")) cine ? alterna() : ponCine(true); };
+  $("live-amplia").onclick = () => ponCine(true);
+  $("live-sin-video").onclick = () => cine ? ponCine(false) : ponVideo(false);
+  /* En pequeno, pulsarlo lo agranda. En grande lo para y lo sigue, y con doble
+   * clic vuelve a la cola: por eso la pausa espera un poco. El segundo clic de
+   * quien lo ha agrandado con dos no cuenta. */
+  let relojClic = 0;
+  // Los botones, aparte: cambian de dibujo al pulsarlos, y mirar despues si lo
+  // pulsado esta dentro de un boton diria que no.
+  caja.querySelector(".sobre").onclick = e => e.stopPropagation();
+  caja.onclick = e => {
+    if (!cine) return ponCine(true);
+    if (performance.now() - desdeCine < 500) return;
+    clearTimeout(relojClic);
+    if (e.detail > 1) ponCine(false);
+    else relojClic = setTimeout(() => { if (cine) alterna(); }, 250);
+  };
   ["pointermove", "pointerdown", "keydown"].forEach(e => document.addEventListener(e, () => { if (cine) despierta(); }));
   audio.addEventListener("pause", despierta);
   audio.addEventListener("play", despierta);
