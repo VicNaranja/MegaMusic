@@ -88,6 +88,14 @@ class CancionLive(BaseModel):
 class ListaRequest(BaseModel):
     nombre: str
     canciones: list[CancionLive] = []
+    # Al crearla: si es una carpeta de listas o, si no, en cual va.
+    carpeta: bool = False
+    en: str = ""
+
+
+class MoverRequest(BaseModel):
+    en: str = ""      # la carpeta; vacio, fuera de todas
+    antes: str = ""   # la lista que le queda detras; vacio, al final
 
 
 class CancionesRequest(BaseModel):
@@ -151,6 +159,7 @@ class SettingsRequest(BaseModel):
     anchos: dict[str, float] | None = None
     letra: float | None = None  # 1 es el tamano normal
     velocidad: float | None = None  # solo la de los videos largos
+    listas_abc: bool | None = None  # mis listas por su nombre, y no como se han puesto
     calidad_tele: int | None = None  # la altura del video en el Chromecast
     video: bool | None = None  # ver en la cola el video de lo que suena
 
@@ -835,7 +844,7 @@ def _sueltas(canciones: list[CancionLive]) -> list[dict]:
 @app.get("/api/live/listas")
 async def lee_listas() -> dict:
     ajustes = config.load_settings()
-    return {"listas": mis_listas.todas(), "seguir": ajustes.get("seguir") is True,
+    return {"listas": mis_listas.todas(), "abc": ajustes.get("listas_abc") is True, "seguir": ajustes.get("seguir") is True,
             "anchos": ajustes.get("anchos") or {}, "letra": ajustes.get("letra") or 1,
             "velocidad": ajustes.get("velocidad") or 1, "video": ajustes.get("video") is True,
             "en_musica": mis_listas.en_musica(), "escuchar": escuchar.todo()}
@@ -890,7 +899,8 @@ async def guarda_cola(request: ColaRequest) -> dict:
 
 @app.post("/api/live/listas")
 async def crea_lista(request: ListaRequest) -> dict:
-    return _con_listas(mis_listas.crea, request.nombre, _sueltas(request.canciones))
+    return _con_listas(mis_listas.crea, request.nombre, _sueltas(request.canciones),
+                       request.carpeta, request.en)
 
 
 @app.post("/api/live/listas/{lista_id}/renombrar")
@@ -901,6 +911,11 @@ async def renombra_lista(lista_id: str, request: ListaRequest) -> dict:
 @app.post("/api/live/listas/{lista_id}/borrar")
 async def borra_lista(lista_id: str) -> dict:
     return _con_listas(mis_listas.borra, lista_id)
+
+
+@app.post("/api/live/listas/{lista_id}/mover")
+async def mueve_lista(lista_id: str, request: MoverRequest) -> dict:
+    return _con_listas(mis_listas.mueve, lista_id, request.en, request.antes)
 
 
 @app.post("/api/live/listas/{lista_id}/anadir")

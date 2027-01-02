@@ -270,6 +270,7 @@ def _crea_app() -> FastAPI:
         ("/api/live/listas", "POST", api.crea_lista),
         ("/api/live/listas/{lista_id}/renombrar", "POST", api.renombra_lista),
         ("/api/live/listas/{lista_id}/borrar", "POST", api.borra_lista),
+        ("/api/live/listas/{lista_id}/mover", "POST", api.mueve_lista),
         ("/api/live/listas/{lista_id}/anadir", "POST", api.anade_a_lista),
         ("/api/live/listas/{lista_id}/quitar", "POST", api.quita_de_lista),
         ("/api/live/escuchar/punto", "POST", api.apunta_punto),

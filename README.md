@@ -31,7 +31,7 @@ La app se abre en Live, un reproductor a tres columnas: pulsas una canción y su
 - **Podcasts**: busca un programa por su nombre, escucha cualquier episodio y sigue los que te gusten; un punto en la pestaña avisa cuando hay episodios nuevos. Suenan desde quien los publica y recuerdan por dónde vas, como los vídeos largos. Los exclusivos de Spotify no salen.
 - **Canales** de YouTube: pulsa el nombre del canal en cualquier vídeo, o búscalo en su pestaña, y verás sus vídeos del más nuevo al más viejo, con *Solo largos*. Sin Shorts ni directos.
 - **Siguiendo** junta los podcasts y los canales que sigues, y dice cuáles traen algo nuevo.
-- **Mis listas**: guarda canciones en tus propias listas, ordénalas y reprodúcelas. Se guarda la referencia, no el audio.
+- **Mis listas**: guarda canciones en tus propias listas, ordénalas y reprodúcelas. Se guarda la referencia, no el audio. Puedes juntarlas en **carpetas** (un artista con una lista por disco) arrastrándolas, verlas en tu orden o de la A a la Z, y buscar dentro de una con la lupa o ⌘F.
 - **Añadir a Música** una canción (♪) o una lista entera: descarga el MP3 con sus tags y lo importa, todo de un clic. Las que ya has mandado quedan marcadas y avisa si vas a repetir.
 - **Relacionadas**: canciones parecidas a la que suena, según el mix de YouTube. Con *Seguir con relacionadas* la cola no se acaba nunca.
 - El ancho de las columnas se cambia arrastrando los separadores, y el tamaño de la letra con Control (o Cmd) y `+`, `-` o `0`.

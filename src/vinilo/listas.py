@@ -6,6 +6,10 @@ cerrarse, y estas listas son lo unico de Live que no se puede volver a buscar.
 
 Por eso aqui, al reves que en el resto de la casa, no poder escribir es un
 error que se cuenta: dar por guardado algo que no lo esta seria peor.
+
+Una carpeta es una lista mas, con `carpeta` y sin canciones; lo que lleva dentro
+la nombra en su `en`. Van todas seguidas, en el orden que les ha dado el usuario.
+Solo hay un nivel: una carpeta no entra en otra.
 """
 
 from __future__ import annotations
@@ -98,10 +102,14 @@ def _nombre(texto: str) -> str:
     return limpio
 
 
-def crea(nombre: str, canciones: list[dict]) -> dict:
+def crea(nombre: str, canciones: list[dict], carpeta: bool = False, en: str = "") -> dict:
     listas = todas()
     lista = {"id": uuid.uuid4().hex[:12], "nombre": _nombre(nombre), "canciones": []}
-    _mete(lista, canciones)
+    if carpeta:
+        lista["carpeta"] = True
+    else:
+        _mete(lista, canciones)
+        _pon_en(listas, lista, en)
     listas.append(lista)
     _guarda(listas)
     return lista
@@ -114,13 +122,43 @@ def renombra(lista_id: str, nombre: str) -> None:
 
 
 def borra(lista_id: str) -> None:
+    """De una carpeta solo se borra ella: lo que tuviera dentro queda fuera."""
     listas = todas()
     listas.remove(_busca(listas, lista_id))
+    for lista in listas:
+        if lista.get("en") == lista_id:
+            del lista["en"]
+    _guarda(listas)
+
+
+def _pon_en(listas: list[dict], lista: dict, en: str) -> None:
+    lista.pop("en", None)
+    if not en:
+        return
+    if lista.get("carpeta"):
+        raise ValueError("Una carpeta no puede ir dentro de otra")
+    if not _busca(listas, en).get("carpeta"):
+        raise ValueError("Eso no es una carpeta")
+    lista["en"] = en
+
+
+def mueve(lista_id: str, en: str = "", antes: str = "") -> None:
+    """La lleva a esa carpeta (o fuera, sin `en`), delante de `antes` o al final."""
+    listas = todas()
+    lista = _busca(listas, lista_id)
+    _pon_en(listas, lista, en)
+    if antes == lista_id:
+        antes = ""
+    sitio = _busca(listas, antes) if antes else None
+    listas.remove(lista)
+    listas.insert(listas.index(sitio) if sitio else len(listas), lista)
     _guarda(listas)
 
 
 def _mete(lista: dict, canciones: list[dict]) -> int:
     """Anade las que no estuvieran ya. Devuelve cuantas han entrado."""
+    if lista.get("carpeta"):
+        raise ValueError("Las canciones van en una lista, no en una carpeta")
     hay = {c["clave"] for c in lista["canciones"]}
     nuevas = 0
     for cancion in canciones:

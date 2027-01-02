@@ -109,10 +109,16 @@
     </div>
     <header>
       <h2>Mis listas</h2>
-      <button class="secundario" id="live-nueva" style="margin-left:auto">Nueva</button>
+      <button class="secundario" id="live-abc" aria-pressed="false" style="margin-left:auto">A–Z</button>
+      <button class="secundario" id="live-nueva" title="Crear una lista o una carpeta">Nueva</button>
     </header>
     <form class="live-nombre" id="live-form-nueva" hidden>
       <input id="live-nombre-nueva" placeholder="Nombre de la lista" aria-label="Nombre de la lista nueva" maxlength="80" autocomplete="off">
+      <div class="modos" id="live-que-nueva">
+        <button type="button" class="modo activo" data-nueva="lista" aria-pressed="true">Lista</button>
+        <button type="button" class="modo" data-nueva="carpeta" aria-pressed="false">Carpeta</button>
+        <button class="secundario">Crear</button>
+      </div>
     </form>
     <div class="rueda" id="live-mis-listas"></div>
   </aside>
@@ -149,6 +155,7 @@
       <button class="secundario" id="live-largos" aria-pressed="false" title="Solo vídeos de más de 20 minutos: entrevistas, programas, documentales…">Solo largos</button>
       <button class="secundario" id="live-programas"></button>
       <button class="secundario" id="live-sigue" aria-pressed="false" title="Te avisa aquí cuando saque episodios nuevos"></button>
+      <button class="redondo" id="live-lupa" title="Buscar aquí dentro" aria-label="Buscar aquí dentro" aria-expanded="false"></button>
       <button class="redondo" id="live-renombra" title="Cambiar el nombre" aria-label="Cambiar el nombre de la lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z"/></svg></button>
       <button class="redondo" id="live-borra" title="Borrar la lista" aria-label="Borrar la lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/></svg></button>
       <button class="redondo" id="live-todo-guarda" title="Guardar todas en una lista" aria-label="Guardar todas en una lista"></button>
@@ -156,6 +163,10 @@
       <button class="secundario" id="live-todo-cola">A la cola</button>
       <button class="principal" id="live-todo">Reproducir</button>
     </header>
+    <div id="live-filtra" hidden>
+      <input id="live-filtro" aria-label="Buscar aquí dentro" autocomplete="off" spellcheck="false">
+      <button class="redondo" id="live-filtra-cierra" title="Dejar de buscar (Esc)" aria-label="Dejar de buscar">✕</button>
+    </div>
     <div class="rueda" id="live-resultados">
       <div class="vacio">Busca una canción y púlsala: empieza a sonar sin descargarla.</div>
     </div>

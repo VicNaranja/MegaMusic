@@ -38,6 +38,9 @@ const ICONOS = {
   amplia: "M7 14H5v5h5v-2H7zM5 10h2V7h3V5H5zM17 17h-3v2h5v-5h-2zM14 5v2h3v3h2V5z",
   reduce: "M5 16h3v3h2v-5H5zM8 8H5v2h5V5H8zM14 19h2v-3h3v-2h-5zM16 8V5h-2v5h5V8z",
   gira: "M7.5 21.5C4.2 19.9 1.9 16.7 1.5 13H0c.5 6.2 5.7 11 12 11l.7 0-3.8-3.8zM16.5 2.5c3.3 1.6 5.6 4.8 6 8.5H24C23.5 4.8 18.3 0 12 0l-.7 0 3.8 3.8zM10.2 1.8a1.5 1.5 0 0 0-2.1 0L1.8 8.1a1.5 1.5 0 0 0 0 2.1l12 12a1.5 1.5 0 0 0 2.1 0l6.3-6.3a1.5 1.5 0 0 0 0-2.1zM14.8 21.2l-12-12 6.4-6.4 12 12z",
+  carpeta: "M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z",
+  lupa: "M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z",
+  pliega: "M10 6 8.6 7.4l4.6 4.6-4.6 4.6L10 18l6-6z",
   tele: "M21 3H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM1 18v3h3a3 3 0 0 0-3-3zM1 14v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7zM1 10v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10z",
   musica: "M12 3v10.55A4 4 0 1 0 14 17V7h4V3z",
 };
@@ -143,6 +146,43 @@ const TEMAS = { titulo: "Géneros y ambientes", temas: [
   ["Ambientes", ["Fiesta", "Verano", "Para correr", "Para conducir", "Para cocinar", "Romántica",
                  "Relajante", "Para concentrarse", "Canciones tristes", "Boda", "Navidad", "Infantil"]],
 ] };
+
+// -- carpetas de listas, y buscar dentro de una ----------------------------------------
+
+const cuantasListas = n => `${n} ${n === 1 ? "lista" : "listas"}`;
+const porNombre = new Intl.Collator("es", { sensitivity: "base", numeric: true }).compare;
+
+/* Las que hay en esa carpeta (o sueltas, sin ella), por su nombre o como se han puesto. */
+const listasDe = (mias, carpeta, abc) => {
+  const suyas = mias.filter(l => (l.en || "") === carpeta);
+  return abc ? suyas.sort((a, b) => porNombre(a.nombre, b.nombre)) : suyas;
+};
+
+/* Todas las que admiten canciones, en el orden en que se ven, con su carpeta. */
+const dondeGuardar = (mias, abc) => listasDe(mias, "", abc).flatMap(l => l.carpeta
+  ? listasDe(mias, l.id, abc).map(h => ({ ...h, de: l.nombre })) : [l]);
+
+/* Lo que se ve al abrir una lista o una carpeta. De una carpeta, sus listas, y
+ * sus canciones para ponerlas todas o buscar entre ellas. */
+function vistaDeMia(mias, id, abc) {
+  const l = mias.find(x => x.id === id);
+  if (!l) return null;
+  if (!l.carpeta) return { titulo: l.nombre, lista: l.id, entera: true, canciones: l.canciones };
+  const listas = listasDe(mias, id, abc), vistas = new Set();
+  return { titulo: l.nombre, carpeta: l.id, entera: true, listas,
+           canciones: listas.flatMap(x => x.canciones).filter(c => !vistas.has(c.clave) && vistas.add(c.clave)) };
+}
+
+const sinTildes = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/* Da igual el orden de las palabras, y cada una puede estar en un sitio. */
+const filtro = texto => {
+  const palabras = sinTildes(texto).split(/\s+/).filter(Boolean);
+  return (...donde) => {
+    const todo = sinTildes(donde.join(" "));
+    return palabras.every(p => todo.includes(p));
+  };
+};
+const pasaCancion = (texto, c) => filtro(texto)(c.titulo, c.artista, c.album);
 
 // -- arrastrar filas para ordenarlas ---------------------------------------------
 
