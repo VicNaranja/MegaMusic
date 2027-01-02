@@ -35,8 +35,6 @@ La app se abre en Live, un reproductor a tres columnas: pulsas una canción y su
 - **Relacionadas**: canciones parecidas a la que suena, según el mix de YouTube. Con *Seguir con relacionadas* la cola no se acaba nunca.
 - El ancho de las columnas se cambia arrastrando los separadores, y el tamaño de la letra con Control (o Cmd) y `+`, `-` o `0`.
 
-La cola de Live no se conserva al cerrar la app.
-
 ### En el iPhone, por la wifi de casa
 
 En los Ajustes (el engranaje de arriba a la izquierda), *Conectar móvil* enseña un QR. Al escanearlo, el iPhone abre una versión de Live hecha para el móvil, que se puede añadir a la pantalla de inicio como una app más. No hace falta la App Store ni licencia de desarrollador.
