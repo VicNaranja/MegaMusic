@@ -50,12 +50,19 @@
   };
 
   let relojAviso = 0;
-  function avisaLive(texto, mal = false) {
+  /* Con `boton`, {nombre, hace}, se puede hacer algo mas desde el aviso. */
+  function avisaLive(texto, mal = false, boton = null) {
     $("live-aviso").textContent = texto;
+    if (boton) {
+      const b = document.createElement("button");
+      b.textContent = boton.nombre;
+      b.onclick = () => { $("live-aviso").hidden = true; boton.hace(); };
+      $("live-aviso").append(b);
+    }
     $("live-aviso").classList.toggle("mal", mal);
     $("live-aviso").hidden = false;
     clearTimeout(relojAviso);
-    relojAviso = setTimeout(() => { $("live-aviso").hidden = true; }, mal ? 8000 : 3500);
+    relojAviso = setTimeout(() => { $("live-aviso").hidden = true; }, mal || boton ? 8000 : 3500);
   }
 
   // -- los videos largos ------------------------------------------------------
@@ -1126,11 +1133,11 @@
     });
     let va = null;
 
-    // De una lista mia se va a la otra; con ⇧ o ⌥, o desde cualquier otro sitio, se copia.
-    const copia = ev => !desde || ev.shiftKey || ev.altKey;
+    // Se copia, que no quita nada de donde estaba. De una lista mia, con ⇧ se mueve.
+    const pasa = ev => desde && ev.shiftKey;
     const rotula = ev => {
       const que = canciones.length === 1 ? canciones[0].titulo : cuantas(canciones.length);
-      sombra.textContent = desde && copia(ev) ? `＋ Copiar ${que}` : que;
+      sombra.textContent = desde ? `${pasa(ev) ? "→ Mover" : "＋ Copiar"} ${que}` : que;
     };
     const mueve = ev => {
       if (!arrastrando) {
@@ -1175,18 +1182,24 @@
       pintaMias();
       pintaCola();   // lo que haya cambiado mientras tanto
       if (ev.type !== "pointerup" || !va) return;
-      const pasa = !copia(ev), { id, nombre } = va, una = canciones.length === 1;
-      const d = pasa ? await cambiaLista(id, "traer", { desde, claves: canciones.map(c => c.clave) })
+      const { id, nombre } = va, una = canciones.length === 1;
+      const trae = async () => {
+        const d = await cambiaLista(id, "traer", { desde, claves: canciones.map(c => c.clave) });
+        if (d) avisaLive(`${una ? `«${canciones[0].titulo}» está` : `${cuantas(canciones.length)} están`} ahora en «${nombre}»`);
+        return d;
+      };
+      const mueveLas = pasa(ev);
+      const d = mueveLas ? await trae()
         : await cambiaLista(id, "anadir", { canciones: canciones.filter(c => !c.sinVideo || c.original).map(c => ficha(c)) });
       if (!d) return;
       if (vista?.elegidas?.size) elige([]);
-      avisaLive(pasa ? `${una ? `«${canciones[0].titulo}» está` : `${cuantas(canciones.length)} están`} ahora en «${nombre}»`
-        : !d.resultado ? `${una ? "Ya estaba" : "Ya estaban todas"} en «${nombre}»`
-        : una ? `${desde ? "Copiada" : "Guardada"} en «${nombre}»` : `${cuantas(d.resultado)}${desde ? " más" : ""} en «${nombre}»`);
+      if (!mueveLas) avisaLive(!d.resultado ? `${una ? "Ya estaba" : "Ya estaban todas"} en «${nombre}»`
+        : una ? `${desde ? "Copiada" : "Guardada"} en «${nombre}»` : `${cuantas(d.resultado)}${desde ? " más" : ""} en «${nombre}»`,
+        false, desde && { nombre: "Mover", hace: trae });   // por si queria quitarla de donde estaba
     };
     const tecla = ev => {
       if (!arrastrando) return;
-      if (ev.key === "Shift" || ev.key === "Alt") return rotula(ev);   // se puede pulsar con el raton quieto
+      if (ev.key === "Shift") return rotula(ev);   // se puede pulsar con el raton quieto
       if (ev.key !== "Escape" || ev.type !== "keydown") return;
       ev.preventDefault();
       ev.stopImmediatePropagation();

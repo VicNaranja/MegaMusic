@@ -315,6 +315,11 @@
   box-shadow: 0 10px 28px rgba(0,0,0,.55);
 }
 .aviso-live.mal { border-color: var(--error); }
+.aviso-live button {
+  margin-left: .8rem; padding: .2rem .6rem; font: inherit; font-weight: 600; cursor: pointer; pointer-events: auto;
+  color: var(--acento); background: none; border: 1px solid currentColor; border-radius: 7px;
+}
+.aviso-live button:hover { background: color-mix(in srgb, var(--acento) 18%, transparent); }
 
 /* -- el reproductor --------------------------------------------------------- */
 .live .reproductor {
