@@ -128,7 +128,10 @@ function conOtroVideo(c, v) {
 /* Las listas, como llegan: las que se quedaron sin video se ven, pero no suenan,
  * salvo que vinieran de Musica: esas suenan del disco. */
 const alRecibir = listas => {
-  listas.forEach(l => l.canciones.forEach(c => { if (c.original && !c.original.musica && !c.video_id) c.sinVideo = true; }));
+  listas.forEach(l => l.canciones.forEach(c => {
+    if (delDisco(c)) c.portada ||= suCaratula(c);
+    else if (c.original && !c.video_id) c.sinVideo = true;
+  }));
   return listas;
 };
 const deMusicaYa = listas => listas.flatMap(l => l.canciones).filter(c => c.original?.musica);
@@ -327,6 +330,7 @@ const porPartes = document.createElement("audio").canPlayType("application/vnd.a
  * video, o si YouTube ha fallado (`local`). */
 const conRespaldo = c => !c.audio && Boolean(c.original?.musica);
 const delDisco = c => conRespaldo(c) && Boolean(c.local || !c.video_id);
+const suCaratula = c => `api/live/caratula/${encodeURIComponent(c.clave)}`;   // la que tenia en Musica
 const queSuene = c => ({ video_id: c.video_id, artist: c.artista, title: c.titulo, duration: c.duracion,
   ...(conRespaldo(c) ? { clave: c.clave } : {}) });
 /* Lo que ha contestado el servidor a `queSuene`. */

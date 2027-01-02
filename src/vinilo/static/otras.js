@@ -29,7 +29,7 @@ function ventanaDeOtras({ volumen, calla, sigue, cambia, avisa }) {
       const esta = v.video_id === c.video_id, suena = cual(v) === probando;
       return `<div class="otra ${esta ? "la-de-ahora" : ""} ${suena ? "probando" : ""}">
         <button class="pulsa" data-prueba="${i}" title="${suena && !prueba.paused ? "Parar" : "Escuchar"}: ${escapa(v.title)}">
-          <span class="portada">${v.disco ? "" : img(`https://i.ytimg.com/vi/${v.video_id}/mqdefault.jpg`, 120)}${icono(suena && !prueba.paused ? "pausa" : "suena")}</span>
+          <span class="portada">${img(v.disco ? suCaratula(c) : `https://i.ytimg.com/vi/${v.video_id}/mqdefault.jpg`, 120)}${icono(suena && !prueba.paused ? "pausa" : "suena")}</span>
           <span class="texto">
             <span class="tema">${escapa(v.title)}</span>
             ${v.disco ? "" : `<span class="quien">${escapa(v.uploader)}</span>`}
@@ -126,7 +126,7 @@ function ventanaDeOtras({ volumen, calla, sigue, cambia, avisa }) {
     const v = videos[Number(usa.dataset.usa)], misma = v.video_id === c.video_id;
     try {
       await cambia(c, misma ? { ...ficha(c), duda: false }
-        : v.disco ? { ...ficha(c), video_id: "", video: "", portada: null, duracion: v.duration, duda: false }
+        : v.disco ? { ...ficha(c), video_id: "", video: "", portada: suCaratula(c), duracion: v.duration, duda: false }
         : conOtroVideo(c, v));
       dialogo.close();
       avisa(misma ? "Anotado: es la buena" : v.disco ? "Ahora suena la de tu disco" : "Cambiada");

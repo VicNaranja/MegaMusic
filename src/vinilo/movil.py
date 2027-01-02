@@ -263,6 +263,7 @@ def _crea_app() -> FastAPI:
         ("/api/listas/{lista_id}", "GET", api.canciones),
         ("/api/live/prepara", "POST", api.prepara),
         ("/api/live/archivo/{clave}", "GET", api.archivo_live),
+        ("/api/live/caratula/{clave}", "GET", api.caratula_live),
         ("/api/live/indice/{video_id}.m3u8", "GET", api.indice_live),
         ("/api/live/imagen/{altura}/{video_id}.m3u8", "GET", api.indice_imagen),
         ("/api/live/imagen/{altura}/{video_id}", "GET", api.imagen_live),

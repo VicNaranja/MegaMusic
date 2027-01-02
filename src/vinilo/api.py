@@ -854,6 +854,15 @@ async def archivo_live(clave: str) -> Response:
     return FileResponse(fichero, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
+@app.get("/api/live/caratula/{clave}")
+async def caratula_live(clave: str) -> Response:
+    """La caratula que el usuario tenia en Musica, para las que suenan de su disco."""
+    foto = await asyncio.to_thread(archivos.caratula, clave)
+    if not foto:
+        raise HTTPException(404, "Ese archivo no lleva carátula")
+    return Response(foto[0], media_type=foto[1], headers={"Cache-Control": "private, max-age=86400"})
+
+
 def _altura(altura: int) -> int:
     if altura not in live.ALTURAS:
         raise HTTPException(404, "No hay imagen de ese tamaño")

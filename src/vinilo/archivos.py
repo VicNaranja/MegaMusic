@@ -13,6 +13,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from mutagen import MutagenError
+from mutagen.id3 import ID3
+
 from . import config
 
 FICHERO = config.SUPPORT_DIR / "archivos.json"   # {clave de la cancion: ruta}
@@ -25,3 +28,15 @@ def de(clave: str) -> Path | None:
         return Path(ruta) if ruta and Path(ruta).is_file() else None
     except (OSError, ValueError, AttributeError):
         return None
+
+
+def caratula(clave: str) -> tuple[bytes, str] | None:
+    """La imagen que lleva dentro ese MP3, y de que tipo es."""
+    fichero = de(clave)
+    try:
+        fotos = [f for f in ID3(fichero).getall("APIC") if f.data] if fichero else []
+    except (OSError, MutagenError):
+        return None
+    if not fotos:
+        return None
+    return fotos[0].data, "image/png" if fotos[0].data.startswith(b"\x89PNG") else "image/jpeg"

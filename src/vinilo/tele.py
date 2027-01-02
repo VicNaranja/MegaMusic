@@ -345,7 +345,9 @@ class _Sesion:
         self.urls.add(url)
         datos = {"metadataType": 0 if altura else 3, "title": c["titulo"],
                  "subtitle" if altura else "artist": c["artista"]}
-        if c["portada"]:
+        if c["portada"] and c["local"] and not c["portada"].startswith("http"):   # la del propio archivo
+            datos["images"] = [{"url": url.replace("/archivo/", "/caratula/")}]
+        elif c["portada"]:
             # La de YouTube que se usa en la app es pequena para una tele.
             datos["images"] = [{"url": re.sub(r"/mqdefault\.jpg$", "/hqdefault.jpg", c["portada"])}]
         trozos = {"hlsSegmentFormat": "fmp4"} | ({"hlsVideoSegmentFormat": "fmp4"} if altura else {})
@@ -455,6 +457,13 @@ class _Sesion:
             if clave != self.cancion["clave"]:
                 raise HTTPException(404)
             return await api.archivo_live(clave)
+
+        @app.api_route("/{llave}/{n}/caratula/{clave}", **leer)
+        async def caratula(llave: str, n: int, clave: str) -> Response:
+            mira(llave, self.video_id)
+            if clave != self.cancion["clave"]:
+                raise HTTPException(404)
+            return await api.caratula_live(clave)
 
         @app.api_route("/{llave}/{n}/audio/{video_id}", **leer)
         async def audio(llave: str, n: int, video_id: str, request: Request) -> Response:
