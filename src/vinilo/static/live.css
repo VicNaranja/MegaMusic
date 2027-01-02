@@ -342,7 +342,7 @@
 #live-aleatorio { position: absolute; right: calc(100% + .5rem); }
 #live-mix { position: absolute; left: calc(100% + .5rem); }
 #live-mix, #live-aleatorio { color: var(--tenue); }
-:is(#live-mix, #live-aleatorio)[aria-pressed=true] { color: var(--acento); }
+:is(#live-mix, #live-aleatorio, #live-mi-disco)[aria-pressed=true] { color: var(--acento); }
 .botones .grande { width: 42px; height: 42px; background: var(--acento); color: #fff; }
 .botones .grande:hover:not(:disabled) { background: color-mix(in srgb, var(--acento) 85%, #fff); color: #fff; }
 .botones .grande svg { width: 22px; height: 22px; }
@@ -632,7 +632,7 @@
   .abierto #live-entero { display: none; }
   .abierto #live-baja { display: grid; position: absolute; top: .7rem; left: .9rem; width: 36px; height: 36px; margin: 0; }
   #live-baja svg { width: 26px; height: 26px; }
-  .abierto .ahora { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 1.2rem .3rem; }
+  .abierto .ahora { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, auto); gap: 1.2rem .3rem; }
   .abierto .ahora .portada {
     grid-column: 1 / -1; justify-self: center; width: min(100%, 46vh); height: auto; aspect-ratio: 1; border-radius: 12px;
   }

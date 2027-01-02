@@ -515,12 +515,15 @@ def _emite(estado: dict) -> None:
     api.manager.emit("tele", **estado)
 
 
-async def suelta(motivo: str = "", cual: _Sesion | None = None) -> dict:
-    """Desconecta. Con `motivo` no lo ha pedido nadie, y hay que contarlo."""
+async def suelta(motivo: str = "", cual: _Sesion | None = None, del_mac: bool = False) -> dict:
+    """Desconecta. Con `motivo` no lo ha pedido nadie, y hay que contarlo.
+
+    Con `del_mac`, solo si no la esta usando el movil. Se mira aqui dentro porque
+    puede estar conectando en este momento."""
     global _sesion
     async with _cambio:
         s = _sesion
-        if not s or cual and s is not cual:
+        if not s or cual and s is not cual or del_mac and s.cola:
             return SIN_TELE
         _sesion = None
         adios = {**SIN_TELE, "motivo": motivo, "t": s.va(), "como": s.como}
@@ -620,7 +623,7 @@ async def conecta(request: ConectaRequest) -> dict:
 @control.post("/suelta")
 async def desconecta() -> dict:
     """La pagina lo pide tambien al cargarse: lo que haya puesto el movil, sigue."""
-    return SIN_TELE if _sesion and _sesion.cola else await suelta()
+    return await suelta(del_mac=True)
 
 
 @control.post("/pon", status_code=202)

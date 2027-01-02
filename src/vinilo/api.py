@@ -65,6 +65,7 @@ class SonarRequest(BaseModel):
     title: str = ""
     duration: float | None = None
     clave: str = ""   # solo las que vinieron de Musica: por si hay que tirar del disco
+    local: bool = False   # esas, del disco siempre que este el archivo
 
 
 class CancionLive(BaseModel):
@@ -191,6 +192,7 @@ class SettingsRequest(BaseModel):
     listas_filas: bool | None = None  # mis listas en filas, y no con las caratulas en grande
     calidad_tele: int | None = None  # la altura del video en el Chromecast
     video: bool | None = None  # ver en la cola el video de lo que suena
+    mi_disco: bool | None = None  # las que vinieron de Musica, del disco y no de YouTube
     video_grande: bool | None = None  # y llenando la ventana, cuando es estrecha
 
 
@@ -760,6 +762,8 @@ async def prepara(request: SonarRequest) -> dict:
     if request.clave and not request.video_id:
         await archivo_live(request.clave)   # si no esta, lo dice
         return respaldo
+    if request.clave and request.local and await asyncio.to_thread(archivos.de, request.clave):
+        return respaldo
     try:
         return await _averigua(request)
     except HTTPException:
@@ -912,6 +916,7 @@ async def lee_listas() -> dict:
             "anchos": ajustes.get("anchos") or {}, "letra": ajustes.get("letra") or 1,
             "velocidad": ajustes.get("velocidad") or 1, "video": ajustes.get("video") is True,
             "video_grande": ajustes.get("video_grande") is True,
+            "mi_disco": ajustes.get("mi_disco") is True,
             "en_musica": mis_listas.en_musica(), "escuchar": escuchar.todo()}
 
 

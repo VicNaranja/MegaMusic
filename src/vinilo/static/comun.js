@@ -48,6 +48,7 @@ const ICONOS = {
   aleatorio: "M10.59 9.17 5.41 4 4 5.41l5.17 5.17zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04z",
   mix: "M2 12a6.5 6.5 0 1 1 13 0a6.5 6.5 0 1 1-13 0zm1.6 0a4.9 4.9 0 1 0 9.8 0a4.9 4.9 0 1 0-9.8 0zM9 12a6.5 6.5 0 1 1 13 0a6.5 6.5 0 1 1-13 0zm1.6 0a4.9 4.9 0 1 0 9.8 0a4.9 4.9 0 1 0-9.8 0zM12 6.5a6.5 6.5 0 0 1 0 11a6.5 6.5 0 0 1 0-11z",
   tele: "M21 3H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM1 18v3h3a3 3 0 0 0-3-3zM1 14v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7zM1 10v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10z",
+  disco: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 14.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-5.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2z",
   musica: "M12 3v10.55A4 4 0 1 0 14 17V7h4V3z",
 };
 const icono = nombre => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONOS[nombre]}"/></svg>`;
@@ -141,6 +142,16 @@ const portada = (url, lado) => (url || "").replace(/\/\d+x\d+(-|bb)/, `/${lado}x
 
 const img = (url, lado) => url
   ? `<img src="${escapa(portada(url, lado))}" alt="" loading="lazy" onerror="this.remove()">` : "";
+
+/* El boton que elige entre el disco y YouTube, en el reproductor. */
+function pintaMiDisco(boton, c) {
+  boton.hidden = !c || !conRespaldo(c);
+  if (boton.hidden) return;
+  boton.disabled = !c.video_id;
+  boton.setAttribute("aria-pressed", delDisco(c));
+  boton.title = !c.video_id ? "Esta solo está en tu disco"
+    : deMiDisco ? "Volver a las de YouTube" : "Escuchar las de tu disco";
+}
 
 // -- seguir con relacionadas ---------------------------------------------------
 
@@ -390,14 +401,25 @@ const esLargo = c => Boolean(c) && (Boolean(c.audio) || (!c.tags && (c.segundos 
 const POR_PARTES = 10 * 60;
 const porPartes = document.createElement("audio").canPlayType("application/vnd.apple.mpegurl") !== "";
 /* Las que vinieron de Musica tienen detras el fichero del usuario. Suena si no hay
- * video, o si YouTube ha fallado (`local`). */
+ * video, si YouTube ha fallado o si el usuario prefiere la suya (`local`). */
+let deMiDisco = false;     // el interruptor: la suya siempre que este
 const conRespaldo = c => !c.audio && Boolean(c.original?.musica);
 const delDisco = c => conRespaldo(c) && Boolean(c.local || !c.video_id);
 const suCaratula = c => `api/live/caratula/${encodeURIComponent(c.clave)}`;   // la que tenia en Musica
+const caratulaDe = c => c && (delDisco(c) ? suCaratula(c) : c.portada);
+/* Vuelve a elegir de donde sale, al cambiar el interruptor. Si luego resulta que
+ * el archivo no esta, lo dice el servidor. */
+function eligeVersion(c) {
+  if (conRespaldo(c)) Object.assign(c, { local: deMiDisco, lista: null, segundos: undefined, entero: false });
+  return c;
+}
+/* Por donde seguir en la otra version, que puede ser mas corta. */
+const seguirEn = (c, t) => t < ((deMiDisco && c.original.duracion || c.duracion) || Infinity) - 5 ? t : 0;
 const queSuene = c => ({ video_id: c.video_id, artist: c.artista, title: c.titulo, duration: c.duracion,
-  ...(conRespaldo(c) ? { clave: c.clave } : {}) });
-/* Lo que ha contestado el servidor a `queSuene`. */
-function apuntaVideo(c, d) {
+  ...(conRespaldo(c) ? { clave: c.clave, local: deMiDisco } : {}) });
+/* Lo que ha contestado el servidor a `queSuene`, si no se ha tocado el interruptor. */
+function apuntaVideo(c, d, pedida) {
+  if (conRespaldo(c) && pedida !== deMiDisco) return;
   c.video_id = d.video_id;
   c.local = Boolean(d.local);
   c.segundos = d.duration || c.local && c.original.duracion || c.duracion;

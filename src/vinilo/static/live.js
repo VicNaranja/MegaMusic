@@ -111,7 +111,8 @@
   function prepara(c) {
     if (c.audio) return Promise.resolve();   // un episodio ya dice de donde sale
     c.lista ??= (async () => {
-      apuntaVideo(c, await manda("/api/live/prepara", queSuene(c)));
+      const pedida = deMiDisco;
+      apuntaVideo(c, await manda("/api/live/prepara", queSuene(c)), pedida);
     })().catch(error => { c.lista = null; throw error; });
     return c.lista;
   }
@@ -260,7 +261,7 @@
 
   // -- cambiar la cola ---------------------------------------------------------
 
-  const nueva = c => ({ ...c, id: siguienteId++, lista: null, error: "", corte: undefined });
+  const nueva = c => eligeVersion({ ...c, id: siguienteId++, lista: null, error: "", corte: undefined });
 
   /* Entra justo detras de la que suena: lo que habia en espera no se pierde. */
   function ponYa(canciones) {
@@ -290,6 +291,22 @@
     const faltan = new Set(quedan);
     const suOrden = enOrden.filter(c => faltan.delete(c));
     cola = [...cola.slice(0, actual + 1), ...(si ? aSuAire(quedan) : [...suOrden, ...faltan])];
+    pintaTodo();
+    adelanta();
+  }
+
+  /* La version del usuario o la de YouTube, en la que suena y en todas las demas. */
+  function ponMiDisco(si) {
+    const c = cola[actual], sonaba = cargando || !audio.paused;
+    const t = audio.cargada && !desdeDonde ? audio.currentTime : desdeDonde;
+    deMiDisco = si;
+    audio.olvida();
+    cola.forEach(eligeVersion);
+    if (c && conRespaldo(c) && c.video_id && !acabada) {
+      if (sonaba) return suena(actual, seguirEn(c, t));
+      para();
+      desdeDonde = seguirEn(c, t);
+    }
     pintaTodo();
     adelanta();
   }
@@ -337,7 +354,7 @@
   function fila(c, { numero, ahora }) {
     return `<button class="pulsa" data-suena="${numero}" ${c.sinVideo ? "disabled" : ""}
                     title="${escapa(c.titulo)}${c.artista ? " · " + escapa(c.artista) : ""}">
-      <span class="portada">${img(c.portada, 120)}${icono(ahora ? "volumen" : "suena")}</span>
+      <span class="portada">${img(caratulaDe(c), 120)}${icono(ahora ? "volumen" : "suena")}</span>
       <span class="texto">
         <span class="tema">${!ahora && c.nuevo ? `<span class="nuevos">Nuevo · </span>` : ""}${escapa(c.titulo)}</span>
         <span class="quien">${c.canal && !c.id && vista.fuente?.id !== c.canal
@@ -764,7 +781,7 @@
     const sonando = Boolean(c) && !audio.paused && !acabada;
     document.body.classList.toggle("sonando", sonando);
     $("live-barra").classList.toggle("cargando", cargando);
-    $("live-portada").innerHTML = c ? img(c.portada, entero ? 500 : 250) : "";
+    $("live-portada").innerHTML = c ? img(caratulaDe(c), entero ? 500 : 250) : "";
     $("live-tema").textContent = c ? c.titulo : "Nada sonando";
     $("live-quien").textContent = c ? c.artista : "Pulsa una canción para empezar";
     $("live-quien").classList.toggle("canal", Boolean(c?.canal));
@@ -788,6 +805,7 @@
     $("live-guarda").disabled = $("live-musica").disabled = !c;
     $("live-musica").dataset.musicaDe = c ? c.clave : "";
     $("live-musica").hidden = Boolean(c?.audio);
+    pintaMiDisco($("live-mi-disco"), c);
     $("live-ver-video").hidden = !c || !tieneImagen(c);
     $("live-ver-video").setAttribute("aria-pressed", verVideo);
     $("live-ver-video").title = verVideo ? "Quitar el vídeo" : "Ver el vídeo";
@@ -801,7 +819,7 @@
       if (c && navigator.mediaSession.metadata?.title !== c.titulo) {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: c.titulo, artist: c.artista, album: c.album || "",
-          artwork: c.portada ? [{ src: portada(c.portada, 500) }] : [],
+          artwork: caratulaDe(c) ? [{ src: portada(caratulaDe(c), 500) }] : [],
         });
       }
     }
@@ -2185,6 +2203,13 @@
     if (!r?.ok) avisaLive("No he podido recordar ese ajuste", true);
   };
 
+  $("live-mi-disco").innerHTML = icono("disco");
+  $("live-mi-disco").onclick = async () => {
+    ponMiDisco(!deMiDisco);
+    const r = await guardaAjustes({ mi_disco: deMiDisco }).catch(() => null);
+    if (!r?.ok) avisaLive("No he podido recordar ese ajuste", true);
+  };
+
   // -- el video ------------------------------------------------------------------------
 
   $("live-ver-video").innerHTML = icono("video");
@@ -2528,7 +2553,7 @@
       d.en_musica.forEach(c => enMusica.set(c.clave, { como: "hecho" }));
       escucha.recibe(d.escuchar);
       abc = d.abc; filas = d.filas; recibe(d); seguir = $("live-seguir").checked = d.seguir; mix = d.mix; pintaMix(); aleatorio = d.aleatorio; pintaAleatorio(); anchos = d.anchos; aplicaAnchos(); ponLetra(d.letra); velocidad = d.velocidad;
-      verVideo = d.video; enGrande = d.video_grande; pintaCola();
+      verVideo = d.video; enGrande = d.video_grande; deMiDisco = d.mi_disco; pintaCola();
       return fetch("/api/live/cola").then(r => r.ok ? r.json() : {}).then(recupera, () => {});
     })
     .catch(() => avisaLive("No he podido leer tus listas", true));

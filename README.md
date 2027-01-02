@@ -38,6 +38,7 @@ La app se abre en Live, un reproductor a tres columnas (o a una, como en el móv
 - **Tu disco, de respaldo**: las canciones que vinieron de la app Música recuerdan dónde está su archivo. Si YouTube falla o han quitado el vídeo, suena el tuyo, y las que no están en YouTube suenan siempre de ahí, sin vídeo y con su carátula («de tu disco»). Con ↻ también puedes elegir la tuya aunque haya vídeo. Hace falta tener conectado el disco de la música.
 - **Añadir a Música** una canción (♪) o una lista entera: descarga el MP3 con sus tags y lo importa, todo de un clic. Las que ya has mandado quedan marcadas y avisa si vas a repetir.
 - **Relacionadas**: canciones parecidas a la que suena, según el mix de YouTube. Con *Seguir con relacionadas* la cola no se acaba nunca.
+- **La de tu disco**: el botón del disco, en el reproductor, hace que las canciones que vinieron de Música suenen de su archivo, con su carátula, y no de YouTube. Vale para todas hasta que se quite, en el Mac, en el móvil y en la tele; si el archivo no está, suena la de YouTube.
 - **Aleatorio** (también en el móvil): baraja lo que queda por sonar sin cortar la canción puesta, y también las listas que se pongan después. Al quitarlo, la cola vuelve a su orden.
 - **Mix**: con el botón de los dos círculos, en los mandos, cada canción entra mientras se apaga la anterior, en los 2 últimos segundos. Solo cuando suena en el Mac; los podcasts y los vídeos largos no se mezclan.
 - El ancho de las columnas se cambia arrastrando los separadores, y el tamaño de la letra con Control (o Cmd) y `+`, `-` o `0`.

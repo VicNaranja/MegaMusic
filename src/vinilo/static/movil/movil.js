@@ -161,7 +161,8 @@
   /* Averigua el video y deja su audio listo en el Mac. */
   function prepara(c) {
     if (c.audio) return Promise.resolve();   // un episodio ya dice de donde sale
-    c.lista ??= pide("api/live/prepara", queSuene(c)).then(d => apuntaVideo(c, d))
+    const pedida = deMiDisco;
+    c.lista ??= pide("api/live/prepara", queSuene(c)).then(d => apuntaVideo(c, d, pedida))
       .catch(error => { c.lista = null; throw error; });
     return c.lista;
   }
@@ -207,6 +208,7 @@
       const iba = vaPorPartes(c), delMac = puesto === `api/live/archivo/${encodeURIComponent(c.clave)}`;
       const porque = await lista.then(() => new Error("No se ha podido reproducir"), e => e);
       if (mio !== turno) return;
+      if (c.lista && delMac && !delDisco(c)) return suena(indice, desde);   // su archivo no esta: la de YouTube
       if (c.lista && conRespaldo(c) && !delMac && (c.local || !iba)) { c.local = true; return suena(indice, desde); }
       if (iba && c.lista) { c.entero = true; return suena(indice, desde); }   // el video vale: va entero
       falla(c, porque);
@@ -305,7 +307,7 @@
 
   // -- la cola -------------------------------------------------------------------
 
-  const nueva = c => ({ ...c, id: siguienteId++, lista: null, error: "", corte: undefined });
+  const nueva = c => eligeVersion({ ...c, id: siguienteId++, lista: null, error: "", corte: undefined });
   const buenas = canciones => canciones.filter(c => !c.sinVideo).map(nueva);
 
   function ponYa(canciones) {
@@ -347,6 +349,21 @@
     pintaTodo();
     adelanta();
   }
+  /* La version del usuario o la de YouTube, en la que suena y en todas las demas. */
+  function ponMiDisco(si) {
+    if (tele) return haz("mi_disco", { valor: Number(si) });
+    const c = cola[actual], t = porDonde(), sonaba = cargando || !audio.paused;
+    deMiDisco = si;
+    cola.forEach(eligeVersion);
+    if (c && conRespaldo(c) && c.video_id && !acabada) {
+      if (sonaba) return suena(actual, seguirEn(c, t));
+      para();
+      desdeDonde = seguirEn(c, t);
+    }
+    pintaTodo();
+    adelanta();
+  }
+
   const suSitio = () => aleatorio ? enOrden.map(c => cola.indexOf(c, actual + 1)).filter(i => i >= 0) : [];
 
   function quita(id) {
@@ -382,7 +399,7 @@
   function recuerda() {
     try {
       const t = acabada ? 0 : porDonde();
-      localStorage.setItem(CAJON, JSON.stringify({ cola: cola.map(c => ficha(c)), actual, acabada, seguir, velocidad, verVideo, enGrande, t, aleatorio, orden: suSitio(),
+      localStorage.setItem(CAJON, JSON.stringify({ cola: cola.map(c => ficha(c)), actual, acabada, seguir, velocidad, verVideo, enGrande, t, aleatorio, orden: suSitio(), deMiDisco,
         enTele: tele?.cola || enTele }));
     } catch { /* sin sitio: se pierde la cola al cerrar y nada mas */ }
   }
@@ -390,6 +407,7 @@
     try {
       const g = JSON.parse(localStorage.getItem(CAJON));
       if (!g) return;
+      deMiDisco = Boolean(g.deMiDisco);
       cola = g.cola.map(nueva);
       actual = Math.min(g.actual, cola.length - 1);
       ({ acabada, seguir, velocidad = 1, verVideo = false, enGrande = false, aleatorio = false } = g);
@@ -424,7 +442,7 @@
     enTele = "";
     if (d.canciones) { suCola(d); delete tele.canciones; }
     const otra = !antes || d.canciones || antes.actual !== d.actual || antes.acabada !== d.acabada || antes.parada !== d.parada;
-    ({ actual, acabada, cargando, seguir, velocidad, aleatorio } = d);
+    ({ actual, acabada, cargando, seguir, velocidad, aleatorio, mi_disco: deMiDisco } = d);
     $("seguir").checked = seguir;
     if (otra) pintaTodo(); else pintaReproductor();
     vigila();
@@ -472,7 +490,7 @@
     enTele = "";
     clearTimeout(relojTele);
     if (d.canciones) suCola(d);
-    if (d.cola) ({ actual, acabada, seguir, velocidad, aleatorio } = d);
+    if (d.cola) ({ actual, acabada, seguir, velocidad, aleatorio, mi_disco: deMiDisco } = d);
     siguienteId = Math.max(0, siguienteId, ...cola.map(c => c.id + 1));
     $("seguir").checked = seguir;
     cargando = false;
@@ -497,7 +515,7 @@
 
   async function enviaA(id, quitar = Boolean(tele)) {
     const donde = aparatos.find(a => a.id === id)?.nombre || "la tele";
-    const datos = { id, canciones: cola.map(c => ficha(c, true)), actual, acabada, seguir, velocidad, aleatorio, orden: suSitio(),
+    const datos = { id, canciones: cola.map(c => ficha(c, true)), actual, acabada, seguir, velocidad, aleatorio, orden: suSitio(), mi_disco: deMiDisco,
                     t: acabada ? 0 : porDonde(), sonando: tele ? !tele.parada : cargando || !audio.paused, quitar };
     escucha.apunta();
     audio.pause();
@@ -566,7 +584,7 @@
     const ya = enMusica.get(c.clave)?.como === "hecho" ? "<b>✓</b> " : "";
     return `<div class="fila ${clase}" data-clave="${escapa(c.clave)}" ${c.id ? `data-id="${c.id}"` : ""}>${antes}
       <button class="pulsa" ${dato} ${c.sinVideo ? "disabled" : ""}>
-        <span class="portada">${img(c.portada, 120)}</span>
+        <span class="portada">${img(caratulaDe(c), 120)}</span>
         <span class="letras">
           <span class="tema">${c.nuevo && !c.id ? `<span class="nuevos">Nuevo · </span>` : ""}${escapa(c.titulo)}</span>
           <span class="quien">${ya}${[escapa(c.artista), c.sinVideo ? "no disponible" : duracion(c.duracion), c.subido && !c.id && hace(c.subido), delDisco(c) && "de tu disco"].filter(Boolean).join(" · ")}${quedaDe(c)}</span>
@@ -717,15 +735,16 @@
     $("mini").hidden = !c;
     if (!c && $("grande").open) $("grande").close();
     document.body.classList.toggle("cargando", cargando);
-    if (pintada !== c?.portada) {
-      $("mini-portada").innerHTML = img(c?.portada, 120);
-      $("portada").innerHTML = img(c?.portada, 1000);
-      pintada = c?.portada;
+    if (pintada !== caratulaDe(c)) {
+      pintada = caratulaDe(c);
+      $("mini-portada").innerHTML = img(pintada, 120);
+      $("portada").innerHTML = img(pintada, 1000);
     }
     $("mini-tema").textContent = $("tema").textContent = c?.titulo || "";
     $("mini-quien").textContent = c?.error || [donde && `En «${donde}»`, c?.artista].filter(Boolean).join(" · ");
     $("en-tele").textContent = donde ? `Suena en «${donde}»` : "";
     $("en-tele").hidden = !donde;
+    pintaMiDisco($("mi-disco"), c);
     $("aleatorio").hidden = Boolean(c) && esLargo(c);
     $("aleatorio").setAttribute("aria-pressed", aleatorio);
     $("tele").classList.toggle("puesta", Boolean(donde));
@@ -756,7 +775,7 @@
       m.playbackState = sonando ? "playing" : "paused";
       if (m.metadata?.title !== c.titulo || m.metadata?.artist !== c.artista) {
         m.metadata = new MediaMetadata({ title: c.titulo, artist: c.artista, album: c.album || "",
-          artwork: c.portada ? [{ src: portada(c.portada, 500), sizes: "500x500" }] : [] });
+          artwork: caratulaDe(c) ? [{ src: portada(caratulaDe(c), 500), sizes: "500x500" }] : [] });
       }
       situa();
     }
@@ -1405,6 +1424,8 @@
   $("aleatorio").innerHTML = icono("aleatorio");
   $("aleatorio").setAttribute("aria-label", "Aleatorio");
   $("aleatorio").onclick = () => ponAleatorio(!aleatorio);
+  $("mi-disco").innerHTML = icono("disco");
+  $("mi-disco").onclick = () => ponMiDisco(!deMiDisco);
   $("tele").innerHTML = icono("tele");
   $("tele").onclick = eligeDonde;
 

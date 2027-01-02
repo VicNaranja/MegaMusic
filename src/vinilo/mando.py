@@ -88,6 +88,7 @@ class Cola:
         self.rev = 1              # cambia con la lista: el movil solo la pide si es otra
         self.ultimo_id = 0
         self.aleatorio = False
+        self.mi_disco = False    # las que vinieron de Musica, del disco y no de YouTube
         self.en_orden: list[dict] = []   # en aleatorio, lo que viene sin barajar
         self.actual = -1
         self.acabada = False
@@ -119,7 +120,7 @@ class Cola:
                 "acabada": self.acabada, "cargando": self.cargando, "parada": self.parada,
                 "anda": self.puesta and not self.cargando and s.como == "sonando",
                 "t": self.va(), "ritmo": s.ritmo, "seguir": self.seguir, "velocidad": self.velocidad,
-                "aleatorio": self.aleatorio,
+                "aleatorio": self.aleatorio, "mi_disco": self.mi_disco,
                 "volumen": s.volumen, "mudo": s.mudo, "alto": s.alto if self.puesta else 0,
                 **({} if rev == self.rev else {
                     "canciones": self.canciones, "orden": [c["id"] for c in self.en_orden]})}
@@ -136,7 +137,8 @@ class Cola:
         nuevas = []
         for c in canciones:
             self.ultimo_id += 1
-            nuevas.append({**SUELTA, **c, "id": self.ultimo_id, "error": ""})
+            nuevas.append({**SUELTA, **c, "id": self.ultimo_id, "error": "",
+                           "local": self.mi_disco and _respaldo(c)})
         self.en_orden = self.en_orden + nuevas if sitio is None else nuevas + self.en_orden
         if self.aleatorio:
             nuevas = random.sample(nuevas, len(nuevas))
@@ -170,13 +172,14 @@ class Cola:
         if self.parada:   # lo han pausado mientras se buscaba
             self.cargando = False
             return
-        self.sesion.pon({**{k: c[k] for k in ("titulo", "artista", "portada", "video_id", "audio", "clave")},
-                         "duracion": _total(c) or None, "local": _del_disco(c)},
+        suya = f"api/live/caratula/{c['clave']}" if _del_disco(c) else c["portada"]
+        self.sesion.pon({**{k: c[k] for k in ("titulo", "artista", "video_id", "audio", "clave")},
+                         "portada": suya, "duracion": _total(c) or None, "local": _del_disco(c)},
                         mio, self.desde, self.velocidad if _largo(c) else 1)
 
     async def _prepara(self, c: dict) -> None:
         """Averigua el video. Adelantarla y ponerla es el mismo trabajo."""
-        if c["audio"] or c["local"]:
+        if c["audio"]:
             return
         tarea = self.listas.get(c["id"])
         if not tarea or tarea.done() and (tarea.cancelled() or tarea.exception()):
@@ -184,9 +187,12 @@ class Cola:
         await asyncio.shield(tarea)
 
     async def _averigua(self, c: dict) -> None:
+        pedida = self.mi_disco
         d = await api.prepara(api.SonarRequest(
             video_id=c["video_id"], artist=c["artista"], title=c["titulo"], duration=c["duracion"],
-            clave=c["clave"] if _respaldo(c) else ""))
+            clave=c["clave"] if _respaldo(c) else "", local=pedida))
+        if _respaldo(c) and pedida != self.mi_disco:   # han tocado el interruptor mientras
+            return
         local = bool(d.get("local"))
         self._marca(c, video_id=d["video_id"], local=local,
                     segundos=d["duration"] or local and c["original"].get("duracion") or c["duracion"])
@@ -408,6 +414,23 @@ class Cola:
         self.rev += 1
         self._adelanta()
 
+    async def version(self, si: bool) -> None:
+        """La del disco del usuario o la de YouTube, en la que suena y en las demas."""
+        c, t = self.cancion, self.va()
+        self.mi_disco = si
+        for otra in filter(_respaldo, self.canciones):
+            self.listas.pop(otra["id"], None)
+            otra.update(local=si, segundos=None)
+        self.rev += 1
+        if not c or not _respaldo(c) or not c["video_id"] or self.acabada:
+            return self._adelanta()
+        dura = si and c["original"].get("duracion") or c["duracion"]
+        t = t if not dura or t < dura - 5 else 0.0
+        if not self.parada:
+            return self.suena(self.actual, t)
+        await self._calla_todo()
+        self.desde = t
+
     def ordena(self, ids: list[int]) -> None:
         """Lo que viene, en ese orden. Lo que no se nombre va detras."""
         puesto = {ident: i for i, ident in enumerate(ids)}
@@ -481,6 +504,7 @@ class EnviaRequest(BaseModel):
     seguir: bool = False
     velocidad: float = Field(1, ge=.5, le=2)
     aleatorio: bool = False
+    mi_disco: bool = False
     orden: list[int] = []   # los sitios de `canciones`, sin barajar
     quitar: bool = False    # aunque la este usando otro
 
@@ -488,7 +512,8 @@ class EnviaRequest(BaseModel):
 class HazRequest(BaseModel):
     cola: str
     que: Literal["sigue", "pausa", "siguiente", "previa", "va", "salta", "volumen", "mudo", "ritmo",
-                 "seguir", "aleatorio", "mete", "quita", "vacia", "ordena"]
+                 "seguir", "aleatorio", "mi_disco",
+                 "mete", "quita", "vacia", "ordena"]
     valor: float = 0
     id: int = 0
     ids: list[int] = []
@@ -506,6 +531,7 @@ async def envia(request: EnviaRequest) -> dict:
         await tele.suelta("La tele la está usando ahora el móvil")
     s = await tele.abre_sesion(request.id)
     s.cola = cola = Cola(s, request.seguir, request.velocidad)
+    cola.mi_disco = request.mi_disco
     cola.mete(canciones)
     # Ya viene barajada.
     cola.aleatorio = request.aleatorio
@@ -542,6 +568,8 @@ async def haz(request: HazRequest) -> dict:
             await cola.quita(request.id)
         elif que == "ordena":
             cola.ordena(request.ids)
+        elif que == "mi_disco":
+            await cola.version(bool(valor))
         elif que == "aleatorio":
             cola.baraja(bool(valor))
         elif que == "seguir":

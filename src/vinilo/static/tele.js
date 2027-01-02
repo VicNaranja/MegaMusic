@@ -136,7 +136,7 @@ function dosSalidas(el) {
       return new Promise((si, no) => {
         arranque = { si, no };
         pide("pon", { ...ficha(cancion, true), duracion: cancion.segundos || cancion.duracion || null,
-                      local: delDisco(cancion),
+                      local: delDisco(cancion), portada: caratulaDe(cancion),
                       n, t, ritmo: ritmoPedido })
           .catch(error => { if (mio === n) no(error); });
       });
