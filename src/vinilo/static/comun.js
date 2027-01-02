@@ -179,6 +179,16 @@ const arrastrable = (caja, filas, { alCoger, alSoltar }) => caja.addEventListene
 
 const LARGO = 20 * 60;
 const esLargo = c => Boolean(c) && (Boolean(c.audio) || (!c.tags && (c.segundos || c.duracion || 0) > LARGO));
+
+/* De donde sale el audio de un video. Lo que pasa de diez minutos va por partes:
+ * entero, WebKit se lo lee todo antes de empezar a sonar. */
+const POR_PARTES = 10 * 60;
+const porPartes = document.createElement("audio").canPlayType("application/vnd.apple.mpegurl") !== "";
+const vaPorPartes = c => porPartes && !c.audio && Boolean(c.video_id) && !c.entero
+  && (c.segundos || c.duracion || 0) > POR_PARTES;
+const audioDe = c => vaPorPartes(c)
+  ? `api/live/indice/${c.video_id}.m3u8` : `api/live/audio/${c.video_id}`;
+
 const cuantosQuedan = n => n ? `${n} ${n === 1 ? "pendiente" : "pendientes"}` : "Podcasts y vídeos largos";
 const NADA_QUE_ESCUCHAR = "Guarda aquí podcasts y vídeos largos para oírlos luego: la opción sale al guardar cualquiera de ellos.";
 

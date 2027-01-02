@@ -115,7 +115,7 @@
     try {
       await prepara(c);
       if (mio !== turno) return;
-      audio.src = c.audio || `/api/live/audio/${c.video_id}`;
+      audio.src = c.audio || `/${audioDe(c)}`;
       ponVelocidad(audio, c, velocidad);
       await audio.play();
       if (mio !== turno) return;
@@ -128,6 +128,7 @@
       cargando = false;
       // Pausar mientras carga corta el play(): no es un fallo de la cancion.
       if (error.name === "AbortError" || error.name === "NotAllowedError") { pintaTodo(); return; }
+      if (error.name === "NotSupportedError" && vaPorPartes(c)) { c.entero = true; return suena(indice); }
       falla(c, error.name === "NotSupportedError" ? "No se ha podido reproducir" : error.message);
     }
   }

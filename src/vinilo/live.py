@@ -7,6 +7,7 @@ cancion, se pide otra sin que el reproductor se entere.
 
 from __future__ import annotations
 
+import math
 import re
 import struct
 import threading
@@ -245,6 +246,67 @@ def _trozo(video_id: str, desde: int, hasta: int, esperas=ESPERAS) -> tuple[byte
         time.sleep(espera)
         origen = fuente(video_id, descarta=origen.url)
     return _pide(origen, desde, hasta)
+
+
+# Donde cabe de sobra el indice: el de un video de doce horas ocupa unos 50 KB.
+PRINCIPIO = 256 * 1024
+
+
+def _partes(principio: bytes, total: int) -> tuple[int, list[tuple[int, int, float]]] | None:
+    """Lo que ocupa la cabecera y (posicion, bytes, segundos) de cada parte.
+
+    Sale de la caja `sidx`, que YouTube pone delante del audio. Si falta o no
+    cuadra con el fichero, no hay indice que valga.
+    """
+    i = 0
+    while i + 8 <= len(principio):
+        largo, nombre = struct.unpack(">I4s", principio[i:i + 8])
+        if nombre == b"sidx":
+            break
+        if largo < 8:
+            return None
+        i += largo
+    else:
+        return None
+    caja = principio[i:i + largo]
+    if len(caja) < max(largo, 32):
+        return None
+    escala, = struct.unpack(">I", caja[16:20])
+    larga = caja[8] == 1   # version 1: tiempo y hueco de 64 bits
+    hueco, _, cuantas = struct.unpack(">QHH" if larga else ">IHH", caja[28:40] if larga else caja[24:32])
+    j = 40 if larga else 32
+    if not escala or not cuantas or len(caja) < j + 12 * cuantas:
+        return None
+    posicion, partes = i + largo + hueco, []
+    for tamano, dura, _ in struct.iter_unpack(">III", caja[j:j + 12 * cuantas]):
+        if tamano >> 31:
+            return None   # apunta a otro indice, no a audio
+        partes.append((posicion, tamano, dura / escala))
+        posicion += tamano
+    return (i, partes) if posicion == total else None
+
+
+def indice(video_id: str) -> str | None:
+    """El audio como lista HLS, para que lo largo empiece a sonar enseguida.
+
+    Con el fichero a secas, WebKit lo lee entero antes de sonar, porque es como
+    averigua lo que dura: medio minuto en un video de tres horas. Aqui la lista
+    ya dice que hay en cada sitio, y solo pide lo que va a sonar.
+    """
+    principio, total = _trozo(video_id, 0, PRINCIPIO - 1, esperas=ESPERAS[:2])
+    if fuente(video_id).tipo != "audio/mp4":
+        return None
+    hay = _partes(principio, total)
+    if not hay:
+        return None
+    cabecera, partes = hay
+    audio = f"../audio/{video_id}"
+    lineas = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-PLAYLIST-TYPE:VOD",
+              f"#EXT-X-TARGETDURATION:{math.ceil(max(dura for *_, dura in partes))}",
+              f'#EXT-X-MAP:URI="{audio}",BYTERANGE="{cabecera}@0"']
+    for posicion, tamano, dura in partes:
+        lineas += [f"#EXTINF:{dura:.5f},", f"#EXT-X-BYTERANGE:{tamano}@{posicion}", audio]
+    return "\n".join([*lineas, "#EXT-X-ENDLIST", ""])
 
 
 def lee_rango(cabecera: str | None) -> tuple[int, int | None]:

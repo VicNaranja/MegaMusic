@@ -14,7 +14,7 @@ import threading
 import time
 import urllib.error
 import webbrowser
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
@@ -740,18 +740,40 @@ async def relacionadas(video_id: str) -> dict:
         raise HTTPException(502, f"No pude buscar canciones relacionadas: {error}")
 
 
-@app.get("/api/live/audio/{video_id}")
-async def audio_live(video_id: str, request: Request) -> Response:
-    """Pasa el audio de YouTube al reproductor segun lo va pidiendo."""
-    desde, hasta = live.lee_rango(request.headers.get("range"))
+@contextmanager
+def _youtube_contesta():
+    """Convierte los tropiezos con YouTube en una respuesta que se entienda."""
     try:
-        trozos, fin, total, tipo = await asyncio.to_thread(live.abre, video_id, desde, hasta)
+        yield
     except live.NoSuena as error:
         raise HTTPException(409, str(error))
     except urllib.error.HTTPError as error:
         raise HTTPException(416 if error.code == 416 else 502, f"YouTube responde {error.code}")
     except (OSError, ValueError) as error:
         raise HTTPException(502, f"Se ha cortado la conexión con YouTube: {error}")
+
+
+@app.get("/api/live/indice/{video_id}.m3u8")
+async def indice_live(video_id: str) -> Response:
+    """Lo largo, por partes. Si ese video no trae indice, se dice.
+
+    Redirigir a su audio no vale: WebKit lo sigue tratando como una lista y se
+    queda sin duracion y sin saltos. Lo pide a secas el reproductor.
+    """
+    with _youtube_contesta():
+        lista = await asyncio.to_thread(live.indice, video_id)
+    if not lista:
+        raise HTTPException(404, "Ese vídeo no viene por partes")
+    return Response(lista, media_type="application/vnd.apple.mpegurl",
+                    headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/live/audio/{video_id}")
+async def audio_live(video_id: str, request: Request) -> Response:
+    """Pasa el audio de YouTube al reproductor segun lo va pidiendo."""
+    desde, hasta = live.lee_rango(request.headers.get("range"))
+    with _youtube_contesta():
+        trozos, fin, total, tipo = await asyncio.to_thread(live.abre, video_id, desde, hasta)
     return StreamingResponse(trozos, status_code=206, media_type=tipo, headers={
         "Accept-Ranges": "bytes",
         "Content-Range": f"bytes {desde}-{fin}/{total}",

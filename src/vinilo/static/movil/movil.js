@@ -151,7 +151,7 @@
     return c.lista;
   }
 
-  const fuente = c => c.audio ? c.audio : c.video_id ? `api/live/audio/${c.video_id}`
+  const fuente = c => c.audio ? c.audio : c.video_id ? audioDe(c)
     : "api/live/suena?" + new URLSearchParams({
       artist: c.artista, title: c.titulo, ...(c.duracion ? { duration: c.duracion } : {}) });
 
@@ -188,8 +188,11 @@
       if (mio !== turno) return;
       // No es un fallo de la cancion: la han pausado, o iOS pide que se toque.
       if (error.name === "AbortError" || error.name === "NotAllowedError") { cargando = false; return pintaTodo(); }
+      const iba = vaPorPartes(c);
       const porque = await lista.then(() => new Error("No se ha podido reproducir"), e => e);
-      if (mio === turno) falla(c, porque);
+      if (mio !== turno) return;
+      if (iba && c.lista) { c.entero = true; return suena(indice, desde); }   // el video vale: va entero
+      falla(c, porque);
     });
   }
 
