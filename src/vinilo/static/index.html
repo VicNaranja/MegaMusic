@@ -109,6 +109,7 @@
     <header>
       <h2>Mis listas</h2>
       <button class="redondo" id="live-lupa-mias" title="Buscar entre mis listas" aria-label="Buscar entre mis listas" aria-expanded="false"></button>
+      <button class="redondo" id="live-filas"></button>
       <button class="secundario" id="live-abc" aria-pressed="false">A–Z</button>
       <button class="redondo" id="live-nueva" title="Crear una lista o una carpeta" aria-label="Crear una lista o una carpeta">＋</button>
     </header>
@@ -130,18 +131,18 @@
   <main class="tarjeta">
     <div class="live-busca">
       <form id="live-buscador">
-        <input id="live-texto" placeholder="Busca una canción o un artista"
+        <input id="live-texto" placeholder="Busca en YouTube o pega una URL"
                aria-label="Buscar música" autocomplete="off" spellcheck="false">
-        <button type="button" id="live-donde" aria-haspopup="menu" aria-expanded="false" aria-controls="live-modos"><span>Canciones</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
+        <button type="button" id="live-donde" aria-haspopup="menu" aria-expanded="false" aria-controls="live-modos"><span>YouTube</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
         <div id="live-modos" role="menu" aria-label="Dónde buscar" hidden>
-          <button type="button" role="menuitemradio" class="activo" data-modo-live="canciones" aria-checked="true">Canciones</button>
+          <button type="button" role="menuitemradio" class="activo" data-modo-live="youtube" aria-checked="true">YouTube</button>
+          <button type="button" role="menuitemradio" data-modo-live="canales" aria-checked="false">Canales</button>
+          <button type="button" role="menuitemradio" data-modo-live="podcasts" aria-checked="false">Podcasts</button>
+          <hr>
+          <button type="button" role="menuitemradio" data-modo-live="canciones" aria-checked="false">Canciones</button>
           <button type="button" role="menuitemradio" data-modo-live="discos" aria-checked="false">Discos</button>
           <button type="button" role="menuitemradio" data-modo-live="listas" aria-checked="false">Listas</button>
           <button type="button" role="menuitemradio" data-modo-live="temas" aria-checked="false">Géneros</button>
-          <hr>
-          <button type="button" role="menuitemradio" data-modo-live="youtube" aria-checked="false">YouTube</button>
-          <button type="button" role="menuitemradio" data-modo-live="canales" aria-checked="false">Canales</button>
-          <button type="button" role="menuitemradio" data-modo-live="podcasts" aria-checked="false">Podcasts</button>
           <hr>
           <button type="button" role="menuitemradio" data-modo-live="radio-youtube" aria-checked="false">Radio YouTube</button>
           <button type="button" role="menuitemradio" data-modo-live="radio-deezer" aria-checked="false">Radio Deezer</button>

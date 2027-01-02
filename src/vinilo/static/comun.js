@@ -39,6 +39,8 @@ const ICONOS = {
   reduce: "M5 16h3v3h2v-5H5zM8 8H5v2h5V5H8zM14 19h2v-3h3v-2h-5zM16 8V5h-2v5h5V8z",
   gira: "M7.5 21.5C4.2 19.9 1.9 16.7 1.5 13H0c.5 6.2 5.7 11 12 11l.7 0-3.8-3.8zM16.5 2.5c3.3 1.6 5.6 4.8 6 8.5H24C23.5 4.8 18.3 0 12 0l-.7 0 3.8 3.8zM10.2 1.8a1.5 1.5 0 0 0-2.1 0L1.8 8.1a1.5 1.5 0 0 0 0 2.1l12 12a1.5 1.5 0 0 0 2.1 0l6.3-6.3a1.5 1.5 0 0 0 0-2.1zM14.8 21.2l-12-12 6.4-6.4 12 12z",
   carpeta: "M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z",
+  rejilla: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  filas: "M4 5h4v4H4zM10 6h10v2H10zM4 10h4v4H4zM10 11h10v2H10zM4 15h4v4H4zM10 16h10v2H10z",
   lupa: "M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z",
   pliega: "M10 6 8.6 7.4l4.6 4.6-4.6 4.6L10 18l6-6z",
   tele: "M21 3H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM1 18v3h3a3 3 0 0 0-3-3zM1 14v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7zM1 10v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10z",
@@ -171,6 +173,17 @@ function vistaDeMia(mias, id, abc) {
   const listas = listasDe(mias, id, abc), vistas = new Set();
   return { titulo: l.nombre, carpeta: l.id, entera: true, listas,
            canciones: listas.flatMap(x => x.canciones).filter(c => !vistas.has(c.clave) && vistas.add(c.clave)) };
+}
+
+/* La caratula de una lista, en grande: una, o cuatro si las hay distintas. La de una
+ * carpeta sale de sus listas y lleva una marca. */
+function caratula(mias, l, lado) {
+  const todas = l.carpeta ? mias.filter(x => x.en === l.id).map(x => x.canciones.find(c => c.portada)) : l.canciones;
+  const fotos = [...new Set(todas.map(c => c?.portada).filter(Boolean))];
+  const mosaico = fotos.length >= 4;
+  return `<span class="portada caratula ${mosaico ? "mosaico" : ""}">${
+    fotos.slice(0, mosaico ? 4 : 1).map(f => img(f, mosaico ? lado / 2 : lado)).join("") || icono(l.carpeta ? "carpeta" : "musica")}${
+    l.carpeta && fotos.length ? `<i class="es-carpeta">${icono("carpeta")}</i>` : ""}</span>`;
 }
 
 const sinTildes = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();

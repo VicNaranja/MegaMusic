@@ -14,7 +14,7 @@
   let seguir = false;
   let desdeDonde = 0;          // segundo por el que seguir al cargar
 
-  let pagina = "buscar", modo = "canciones", porFecha = false, soloLargos = false;
+  let pagina = "buscar", modo = "youtube", porFecha = false, soloLargos = false;
   let velocidad = 1;           // la de los videos largos
   const vistas = { buscar: null, mias: null };   // `vista.desde` es a donde se vuelve
   const busquedas = { buscar: 0, mias: 0 };      // para ignorar lo que llega cuando ya se ha pedido otra cosa
@@ -22,7 +22,13 @@
   let buscaLista;   // lo que se busca entre mis listas; sin definir, no se busca
   // Por su nombre o como se han puesto: lo que diga el Mac, hasta que se elija aqui.
   let abc = false, abcAqui = null;
-  try { abcAqui = JSON.parse(localStorage.getItem("listas-abc")); } catch { /* sin almacen */ }
+  // En filas, o con las caratulas en grande a dos columnas. Esto es de cada aparato.
+  let filas = false;
+  try {
+    abcAqui = JSON.parse(localStorage.getItem("listas-abc"));
+    filas = JSON.parse(localStorage.getItem("listas-filas")) === true;
+  } catch { /* sin almacen */ }
+  const rejilla = () => filas ? "" : "rejilla";
   let siguiendo = [];          // los podcasts y canales que se siguen, con lo que traen nuevo
   const enMusica = new Map();  // clave -> como va su viaje a la app Musica del Mac
 
@@ -403,7 +409,7 @@
       (v.entera && v.canciones.length ? `<p class="cuenta">${v.carpeta ? `${cuantasListas(v.listas.length)} · ` : ""}${cuantas(v.canciones.length)}</p>
         <div class="acciones"><button class="principal" data-todo>Reproducir</button>
         <button class="secundario" data-todo-cola>A la cola</button></div>` : "") +
-      (v.carpeta ? `<div data-sus-listas>${v.listas.map(entradaMia).join("") || `<div class="vacio">Esta carpeta está vacía.
+      (v.carpeta ? `<div data-sus-listas class="grandes ${rejilla()}">${v.listas.map(entradaMia).join("") || `<div class="vacio">Esta carpeta está vacía.
         Para meter una lista, ábrela y toca ⋯.</div>`}</div>` : "") + `<div data-sus-canciones>` +
       (v.canciones.map((c, i) => fila(c, {
         dato: `data-suena="${i}"`, clase: c.clave === sonando ? "suena-ahora" : "",
@@ -438,22 +444,22 @@
     if (!n && !listas) canciones.insertAdjacentHTML("beforeend", `<div class="vacio sin-nada">No hay nada con «${escapa(texto)}».</div>`);
   }
 
-  const entrada = (dato, portada, titulo, n, cuantos = cuantas(n)) => `<div class="fila"><button class="pulsa" ${dato}>
-      <span class="portada">${portada}</span>
+  const entrada = (dato, portada, titulo, cuantos, clase = "") => `<div class="fila ${clase}"><button class="pulsa" ${dato}>
+      ${portada}
       <span class="letras"><span class="tema">${escapa(titulo)}</span><span class="quien">${cuantos}</span></span></button></div>`;
-  const entradaMia = l => l.carpeta
-    ? entrada(`data-mia="${l.id}"`, icono("carpeta"), l.nombre, 0, cuantasListas(mias.filter(x => x.en === l.id).length))
-    : entrada(`data-mia="${l.id}"`, img(l.canciones.find(c => c.portada)?.portada, 120), l.nombre, 0,
-              (l.de ? `${escapa(l.de)} · ` : "") + cuantas(l.canciones.length));
+  const entradaMia = l => entrada(`data-mia="${l.id}"`, caratula(mias, l, filas ? 180 : 500), l.nombre, l.carpeta
+    ? cuantasListas(mias.filter(x => x.en === l.id).length)
+    : (l.de ? `${escapa(l.de)} · ` : "") + cuantas(l.canciones.length));
 
   function portadaMias() {
     return `<header class="cabeza"><h1>Mis listas</h1>${mias.length > 1
       ? `<button class="mando" data-lupa-mias aria-label="Buscar entre mis listas" aria-expanded="${buscaLista !== undefined}">${icono("lupa")}</button>
+         <button class="mando" data-filas aria-label="${filas ? "Ver las carátulas en grande" : "Ver en filas"}">${icono(filas ? "rejilla" : "filas")}</button>
          <button class="secundario" data-abc aria-pressed="${abc}" aria-label="Por orden alfabético">A–Z</button>` : ""}
-      <button class="secundario" data-nueva>Nueva</button></header>` + (buscaLista === undefined ? "" : `<div class="filtra">
+      <button class="mando mas" data-nueva aria-label="Nueva lista o carpeta">＋</button></header>` + (buscaLista === undefined ? "" : `<div class="filtra">
         <input type="search" data-busca-lista value="${escapa(buscaLista)}" placeholder="Buscar entre mis listas"
           aria-label="Buscar entre mis listas" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></div>`) +
-      `<div data-las-mias>${lasMias()}</div>`;
+      `<div data-las-mias class="grandes ${rejilla()}">${lasMias()}</div>`;
   }
 
   function lasMias() {
@@ -461,9 +467,8 @@
     if (buscado) return buscaMias(mias, buscado, abc).map(entradaMia).join("") ||
       `<div class="vacio">No tienes ninguna lista con «${escapa(buscado)}».</div>`;
     return (
-      entrada("data-escuchar", icono("escucha"), "Para escuchar", n,
-        cuantosQuedan(n)) +
-      (siguiendo.length ? entrada("data-siguiendo", icono("sigue"), "Siguiendo", 0, cuantosSigo(siguiendo)) : "") +
+      entrada("data-escuchar", `<span class="portada">${icono("escucha")}</span>`, "Para escuchar", cuantosQuedan(n), "ancha") +
+      (siguiendo.length ? entrada("data-siguiendo", `<span class="portada">${icono("sigue")}</span>`, "Siguiendo", cuantosSigo(siguiendo), "ancha") : "") +
       (listasDe(mias, "", abc).map(entradaMia).join("") ||
         (leidas ? `<div class="vacio">Todavía no tienes ninguna. Las que crees aquí también salen en el Mac.</div>` : "")));
   }
@@ -833,6 +838,11 @@
       if (v.filtro === undefined) v.filtro = ""; else delete v.filtro;
       pintaVista(cual);
       $(`ver-${cual}`).querySelector("[data-filtro]")?.focus();
+    }
+    else if ("filas" in d) {
+      filas = !filas;
+      try { localStorage.setItem("listas-filas", filas); } catch { /* sin almacen, hasta que se cierre */ }
+      pintaVista(cual);
     }
     else if ("abc" in d) {
       abc = abcAqui = !abc;

@@ -137,6 +137,14 @@
 .pulsa:hover:not(:disabled) .portada svg, .pulsa:focus-visible .portada svg { opacity: 1; }
 .pulsa:hover:not(:disabled) .portada img, .pulsa:focus-visible .portada img { filter: brightness(.5); }
 
+/* La caratula de una lista: sin el triangulo de sonar, que no es lo que hace. */
+.live .caratula img { filter: none !important; }
+.live .caratula > svg { opacity: 1; width: 38%; height: 38%; max-width: 64px; max-height: 64px; fill: var(--tenue); filter: none; }
+.mosaico { display: grid !important; grid-template: 1fr 1fr / 1fr 1fr; }
+.mosaico img { min-height: 0; }
+.es-carpeta { position: absolute; right: 7%; bottom: 7%; width: 26%; max-width: 36px; aspect-ratio: 1; border-radius: 30%; background: rgba(0,0,0,.72); }
+.live .es-carpeta svg { opacity: 1; width: 62%; height: 62%; fill: var(--acento); filter: none; }
+
 .texto { flex: 1; min-width: 0; }
 .texto > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .texto .tema { font-size: calc(14px * var(--letra)); }
@@ -446,7 +454,7 @@
    Una cosa cada vez, con pestanas abajo. El reproductor es una tira que se abre
    a toda la app. Son los mismos elementos, colocados de otra manera: al ensanchar
    la ventana todo sigue donde estaba. El ancho, tambien en live.js. */
-#live-pestanas, #live-baja, #live-entero, .reproductor #live-ver-video { display: none; }
+#live-filas, #live-pestanas, #live-baja, #live-entero, .reproductor #live-ver-video { display: none; }
 
 @media (max-width: 899px) {
   .live {
@@ -466,6 +474,25 @@
 
   #live-cabecera { gap: .6rem; }
   #live-cabecera h2 { flex: 1 1 30%; }
+
+  /* Mis listas, para verlas de lejos: con las caratulas a dos columnas, o en filas altas. */
+  .live #live-filas { display: grid; }
+  #live-mis-listas .portada, .suyas .portada { width: 60px; height: 60px; border-radius: 8px; }
+  #live-mis-listas .pulsa, .suyas .pulsa { gap: .9rem; padding-top: .5rem; padding-bottom: .5rem; }
+  #live-mis-listas .tema, .suyas .tema { font-size: calc(15.5px * var(--letra)); }
+  #live-mis-listas .quien, .suyas .quien { font-size: calc(13px * var(--letra)); }
+  #live-mis-listas .portada.fija svg { width: 26px; height: 26px; }
+  .rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(42%, 210px), 1fr)); align-content: start; gap: 1rem .9rem; padding: .6rem 1rem 1.2rem; }
+  .suyas.rejilla { padding-top: 1rem; }
+  .rejilla > :is(.ancha, .vacio) { grid-column: 1 / -1; }
+  .rejilla > .ancha { margin: 0 -1rem; }
+  .rejilla > .ancha:has(+ .ancha) { margin-bottom: -.9rem; }
+  .rejilla > .tema-live:not(.ancha, [hidden]) { display: block; border: 0; background: none; min-width: 0; }
+  #live .rejilla > :not(.ancha) > .pulsa { display: block; width: 100%; padding: 0; border-radius: 10px; }
+  #live .rejilla > :not(.ancha) .portada { display: block; width: 100%; height: auto; aspect-ratio: 1; margin-bottom: .45rem; border-radius: 10px; }
+  #live .rejilla > :not(.ancha) .texto { display: block; padding: 0 .15rem; }
+  .rejilla .pulsa:hover .caratula { box-shadow: 0 0 0 2px var(--borde); }
+  #live-mis-listas.rejilla .aqui-dentro { box-shadow: 0 0 0 5px color-mix(in srgb, var(--acento) 22%, transparent), 0 0 0 7px var(--acento); }
 
   #live-pestanas {
     grid-area: 3 / 1; display: flex;

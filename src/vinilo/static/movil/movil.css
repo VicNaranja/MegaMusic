@@ -68,7 +68,9 @@ input[type=search]:focus, .hoja input:focus { outline: none; border-color: var(-
 .cabeza h1 { font-size: 26px; }
 .cabeza .mando { margin: 0 -.3rem 0 -.7rem; }
 .cabeza .mando[data-lupa], .cabeza .mando[data-opciones] { margin: 0 -.5rem; }
-.cabeza .mando[data-lupa-mias] { margin: 0 -.3rem; }
+.cabeza .mando[data-lupa-mias], .cabeza .mando[data-filas] { margin: 0 -.35rem; }
+.cabeza .mando.mas { margin: 0 -.5rem 0 -.3rem; font-size: 24px; color: var(--texto); }
+.mando[data-filas] svg { fill: currentColor; }
 .mando[data-lupa-mias] svg, .mando[data-lupa] svg { fill: currentColor; }
 .mando[aria-expanded=true] { color: var(--acento); }
 .filtra { padding: 0 var(--der) .6rem var(--izq); }
@@ -88,6 +90,25 @@ input[type=search]:focus, .hoja input:focus { outline: none; border-color: var(-
 .portada { flex: none; width: 48px; height: 48px; border-radius: 6px; overflow: hidden; background: var(--panel-alto); display: grid; place-items: center; }
 .portada img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .portada svg { width: 22px; height: 22px; fill: var(--acento); }
+/* Mis listas, en grande: a dos columnas, o en filas altas. */
+.caratula { position: relative; }
+.caratula > svg { width: 38%; height: 38%; fill: var(--tenue); }
+.mosaico { grid-template: 1fr 1fr / 1fr 1fr; }
+.mosaico img { min-width: 0; min-height: 0; }
+.es-carpeta { position: absolute; right: 7%; bottom: 7%; width: 26%; max-width: 36px; aspect-ratio: 1; display: grid; place-items: center; border-radius: 30%; background: rgba(0,0,0,.72); }
+.es-carpeta svg { width: 62%; height: 62%; }
+.grandes .portada { width: 64px; height: 64px; border-radius: 8px; }
+.grandes .tema { font-size: 17px; }
+.grandes .ancha .portada svg { width: 28px; height: 28px; }
+.rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(42%, 220px), 1fr)); gap: 1.1rem .9rem; padding: .3rem var(--der) 1.2rem var(--izq); }
+.rejilla > :is(.ancha, .vacio) { grid-column: 1 / -1; }
+.rejilla > .ancha { margin: 0 calc(-1 * var(--der)) -.4rem calc(-1 * var(--izq)); }
+.rejilla > .ancha:has(+ .ancha) { margin-bottom: -.9rem; }
+.rejilla > .fila:not(.ancha, [hidden]) { display: block; min-width: 0; }
+.rejilla > .fila:not(.ancha) .pulsa { display: block; width: 100%; padding: 0; }
+.rejilla > .fila:not(.ancha) .portada { width: 100%; height: auto; aspect-ratio: 1; border-radius: 12px; }
+.rejilla > .fila:not(.ancha) .letras { display: block; margin-top: .45rem; }
+.rejilla > .fila:not(.ancha) .tema { font-size: 16px; }
 .letras { flex: 1; min-width: 0; }
 .letras > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .letras .quien { font-size: 14px; color: var(--tenue); }

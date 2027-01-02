@@ -24,7 +24,7 @@
   let alargando = null;   // la promesa de traerlas, para no pedirlas dos veces
 
   // Lo que se ve en el centro. `vista.desde` es a donde lleva la flecha de volver.
-  let modo = "canciones";
+  let modo = "youtube";   // siempre se empieza por aqui
   let porFecha = false;   // los videos de YouTube, del mas nuevo al mas viejo
   let soloLargos = false; // solo los de mas de veinte minutos
   let vista = null;
@@ -32,6 +32,7 @@
   let mias = [];                  // mis listas, tal como estan en el servidor
   let abc = false;                // por su nombre, o como se han puesto
   const abiertas = new Set();     // las carpetas desplegadas
+  let filas = false;              // en estrecho: en filas, y no con las caratulas en grande
   let buscaLista;                 // lo que se busca entre ellas; sin definir, no se busca
   let siguiendo = [];             // los podcasts y canales que se siguen, con lo que traen nuevo
   const enMusica = new Map();     // clave -> como va su viaje a la app Musica
@@ -366,13 +367,14 @@
       return;
     }
     const sonando = cola[actual]?.clave;
-    const suyas = !carpeta ? "" : vista.listas.map(l => `
+    const grandes = estrecha.matches;
+    const suyas = !carpeta ? "" : `<div class="suyas ${grandes && !filas ? "rejilla" : ""}">` + (vista.listas.map(l => `
       <div class="tema-live" data-de-carpeta="${l.id}"><button class="pulsa" data-abre-mia="${l.id}">
-        <span class="portada">${img(portadaDe(l), 120)}</span>
+        ${grandes ? caratula(mias, l, filas ? 160 : 400) : `<span class="portada">${img(portadaDe(l), 120)}</span>`}
         <span class="texto"><span class="tema">${escapa(l.nombre)}</span>
           <span class="quien">${cuantas(l.canciones.length)}</span></span>
       </button></div>`).join("") || `<div class="vacio">Esta carpeta está vacía. Arrastra hasta ella
-        tus listas<span class="solo-ancha">, o crea una con ＋</span>.</div>`;
+        tus listas<span class="solo-ancha">, o crea una con ＋</span>.</div>`) + "</div>";
     $("live-resultados").innerHTML = suyas + (vista.canciones.map((c, i) => `
       <div class="tema-live ${mia ? "mia" : ""} ${c.clave === sonando ? "suena-ahora" : ""}" data-clave="${escapa(c.clave)}">
         ${mia ? asa(c) : ""}
@@ -631,6 +633,7 @@
     marcaAbierto();
     const alto = $("live-resultados").scrollTop;
     if ($("live-form-renombra").hidden) pintaVista();   // la flecha de volver cambia de sitio
+    else pintaMias();
     $("live-resultados").scrollTop = alto;
     pintaImagen();
     enfocaActual();
@@ -1156,8 +1159,10 @@
   function pintaMias() {
     if (document.body.classList.contains("arrastra-lista")) return;   // se pinta al soltar
     const n = escucha.todos().length;
+    const grandes = estrecha.matches, rejilla = grandes && !filas;
+    $("live-mis-listas").classList.toggle("rejilla", rejilla);
     const fija = `
-      <div class="tema-live ${vista?.escuchar ? "suena-ahora" : ""}">
+      <div class="tema-live ancha ${vista?.escuchar ? "suena-ahora" : ""}">
         <button class="pulsa" data-escuchar ${vista?.escuchar ? `aria-current="true"` : ""}>
           <span class="portada fija">${icono("escucha")}</span>
           <span class="texto">
@@ -1166,7 +1171,7 @@
           </span>
         </button>
       </div>` + (!siguiendo.length ? "" : `
-      <div class="tema-live ${vista?.siguiendo ? "suena-ahora" : ""}">
+      <div class="tema-live ancha ${vista?.siguiendo ? "suena-ahora" : ""}">
         <button class="pulsa" data-siguiendo ${vista?.siguiendo ? `aria-current="true"` : ""}>
           <span class="portada fija">${icono("sigue")}</span>
           <span class="texto">
@@ -1181,17 +1186,21 @@
       const puesta = (vista?.lista || vista?.carpeta) === l.id;
       return `
       <div class="tema-live ${puesta ? "suena-ahora" : ""}" data-fila="${l.id}">
-        ${suyas && !buscado ? `<button class="pliega" data-pliega="${l.id}" aria-expanded="${abierta}"
+        ${suyas && !buscado && !rejilla ? `<button class="pliega" data-pliega="${l.id}" aria-expanded="${abierta}"
                 aria-label="${abierta ? "Plegar" : "Desplegar"} «${escapa(l.nombre)}»">${icono("pliega")}</button>` : ""}
         <button class="pulsa" data-mia="${l.id}" title="${escapa(l.nombre)}" ${puesta ? `aria-current="true"` : ""}>
-          <span class="portada ${suyas ? "fija" : ""}">${suyas ? icono("carpeta") : img(portadaDe(l), 120)}</span>
+          ${grandes ? caratula(mias, l, rejilla ? 400 : 160)
+            : `<span class="portada ${suyas ? "fija" : ""}">${suyas ? icono("carpeta") : img(portadaDe(l), 120)}</span>`}
           <span class="texto">
             <span class="tema">${escapa(l.nombre)}</span>
             <span class="quien">${l.de ? `${escapa(l.de)} · ` : ""}${suyas ? cuantasListas(suyas.length) : cuantas(l.canciones.length)}</span>
           </span>
         </button>
-      </div>${suyas && abierta && !buscado ? `<div class="hijas">${suyas.map(entrada).join("")}</div>` : ""}`;
+      </div>${suyas && abierta && !buscado && !rejilla ? `<div class="hijas">${suyas.map(entrada).join("")}</div>` : ""}`;
     };
+    $("live-filas").innerHTML = icono(filas ? "rejilla" : "filas");
+    $("live-filas").title = filas ? "Ver las carátulas en grande" : "Ver en filas";
+    $("live-filas").setAttribute("aria-label", $("live-filas").title);
     $("live-abc").setAttribute("aria-pressed", abc);
     $("live-abc").title = abc ? "Están por orden alfabético. Pulsa para verlas como las has puesto tú."
       : "Están como las has puesto tú. Pulsa para verlas por orden alfabético.";
@@ -1294,6 +1303,11 @@
     if (e.key === "Enter") $("live-mis-listas").querySelector(buscaLista?.trim() ? "[data-mia]" : "no")?.click();
   };
 
+  $("live-filas").onclick = () => {
+    filas = !filas;
+    guardaAjustes({ listas_filas: filas }).catch(() => {});
+    pintaVista();
+  };
   $("live-abc").onclick = () => {
     abc = !abc;
     guardaAjustes({ listas_abc: abc }).catch(() => {});
@@ -1344,6 +1358,21 @@
   /* A donde iria la lista que se arrastra: en que carpeta (`en`) y delante de cual
    * (`antes`; sin ella, al final). `y` y `dentro` son para pintarlo. Por orden
    * alfabetico el sitio lo pone el nombre, y solo importa la carpeta. */
+  /* Con las caratulas en grande no hay carpetas desplegadas: o entra en una, o se
+   * pone delante o detras de otra, segun en que mitad se suelte. */
+  function aDondeVaEnRejilla(mia, ev, filas, tras) {
+    const fila = filas.find(f => {
+      const r = f.getBoundingClientRect();
+      return ev.clientX >= r.left - 8 && ev.clientX < r.right + 8 && ev.clientY >= r.top - 8 && ev.clientY < r.bottom + 8;
+    });
+    const l = fila && mias.find(x => x.id === fila.dataset.fila);
+    if (!l || l.id === mia.id) return null;
+    const r = fila.getBoundingClientRect(), parte = (ev.clientX - r.left) / r.width;
+    if (l.carpeta && !mia.carpeta && (abc || parte > .2 && parte < .8)) return { en: l.id, antes: "", dentro: fila };
+    if (abc) return null;
+    return { en: "", antes: parte < .5 ? l.id : tras(l), x: parte < .5 ? r.left - 7 : r.right + 5, y: r.top, alto: r.height };
+  }
+
   function aDondeVa(mia, ev) {
     const caja = $("live-mis-listas"), marco = caja.getBoundingClientRect();
     if (ev.clientX < marco.left || ev.clientX > marco.right || ev.clientY < marco.top || ev.clientY > marco.bottom) return null;
@@ -1351,11 +1380,12 @@
     const fila = filas.find(f => { const r = f.getBoundingClientRect(); return ev.clientY >= r.top && ev.clientY < r.bottom; });
     const hermanas = en => mias.filter(l => (l.en || "") === en && l.id !== mia.id);
     const tras = l => { const suyas = hermanas(l.en || ""); return suyas[suyas.findIndex(x => x.id === l.id) + 1]?.id || ""; };
-    if (!fila) {
+    if (!fila && !caja.classList.contains("rejilla")) {
       const arriba = ev.clientY < filas[0].getBoundingClientRect().top;
       const borde = arriba ? filas[0].getBoundingClientRect().top : filas.at(-1).getBoundingClientRect().bottom;
       return { en: "", antes: arriba ? hermanas("")[0]?.id || "" : "", y: borde };
     }
+    if (caja.classList.contains("rejilla")) return aDondeVaEnRejilla(mia, ev, filas, tras);
     const l = mias.find(x => x.id === fila.dataset.fila), r = fila.getBoundingClientRect();
     const parte = (ev.clientY - r.top) / r.height;
     if (l.id === mia.id) return null;
@@ -1399,7 +1429,9 @@
       raya.hidden = va?.y === undefined;
       if (!raya.hidden) {
         const sangria = va.metida ? 28 : 8;
-        Object.assign(raya.style, { top: `${Math.max(marco.top, Math.min(marco.bottom - 2, va.y - 1))}px`,
+        if (va.alto) Object.assign(raya.style, { top: `${Math.max(marco.top, va.y)}px`, left: `${va.x}px`, width: "3px",
+                                                 height: `${Math.min(marco.bottom, va.y + va.alto) - Math.max(marco.top, va.y)}px` });
+        else Object.assign(raya.style, { height: "2px", top: `${Math.max(marco.top, Math.min(marco.bottom - 2, va.y - 1))}px`,
                                     left: `${marco.left + sangria}px`, width: `${marco.width - sangria - 8}px` });
       }
     };
@@ -2080,7 +2112,7 @@
     .then(d => {
       d.en_musica.forEach(c => enMusica.set(c.clave, { como: "hecho" }));
       escucha.recibe(d.escuchar);
-      abc = d.abc; recibe(d); seguir = $("live-seguir").checked = d.seguir; anchos = d.anchos; aplicaAnchos(); ponLetra(d.letra); velocidad = d.velocidad;
+      abc = d.abc; filas = d.filas; recibe(d); seguir = $("live-seguir").checked = d.seguir; anchos = d.anchos; aplicaAnchos(); ponLetra(d.letra); velocidad = d.velocidad;
       verVideo = d.video; pintaCola();
       return fetch("/api/live/cola").then(r => r.ok ? r.json() : {}).then(recupera, () => {});
     })

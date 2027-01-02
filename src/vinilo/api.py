@@ -160,6 +160,7 @@ class SettingsRequest(BaseModel):
     letra: float | None = None  # 1 es el tamano normal
     velocidad: float | None = None  # solo la de los videos largos
     listas_abc: bool | None = None  # mis listas por su nombre, y no como se han puesto
+    listas_filas: bool | None = None  # mis listas en filas, y no con las caratulas en grande
     calidad_tele: int | None = None  # la altura del video en el Chromecast
     video: bool | None = None  # ver en la cola el video de lo que suena
 
@@ -844,7 +845,8 @@ def _sueltas(canciones: list[CancionLive]) -> list[dict]:
 @app.get("/api/live/listas")
 async def lee_listas() -> dict:
     ajustes = config.load_settings()
-    return {"listas": mis_listas.todas(), "abc": ajustes.get("listas_abc") is True, "seguir": ajustes.get("seguir") is True,
+    return {"listas": mis_listas.todas(), "abc": ajustes.get("listas_abc") is True,
+            "filas": ajustes.get("listas_filas") is True, "seguir": ajustes.get("seguir") is True,
             "anchos": ajustes.get("anchos") or {}, "letra": ajustes.get("letra") or 1,
             "velocidad": ajustes.get("velocidad") or 1, "video": ajustes.get("video") is True,
             "en_musica": mis_listas.en_musica(), "escuchar": escuchar.todo()}
