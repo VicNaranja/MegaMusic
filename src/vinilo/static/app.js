@@ -811,3 +811,17 @@ function conecta() {
 
 cargar();
 conecta();
+
+/* En el Mac, Inicio y Fin intentan desplazar la pagina y el cursor no se mueve.
+ * Aqui llevan a las puntas de lo escrito; con mayusculas, seleccionando. */
+document.addEventListener("keydown", e => {
+  const c = e.target;
+  if (e.key !== "Home" && e.key !== "End") return;
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!c.matches?.("input:not([type=range], [type=checkbox])")) return;
+  e.preventDefault();
+  const punta = e.key === "Home" ? 0 : c.value.length;
+  const fijo = !e.shiftKey ? punta : c.selectionDirection === "backward" ? c.selectionEnd : c.selectionStart;
+  c.setSelectionRange(Math.min(punta, fijo), Math.max(punta, fijo), punta < fijo ? "backward" : "forward");
+  c.scrollLeft = punta ? c.scrollWidth : 0;
+});
