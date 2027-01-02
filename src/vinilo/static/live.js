@@ -32,6 +32,7 @@
   let mias = [];                  // mis listas, tal como estan en el servidor
   let abc = false;                // por su nombre, o como se han puesto
   const abiertas = new Set();     // las carpetas desplegadas
+  let buscaLista;                 // lo que se busca entre ellas; sin definir, no se busca
   let siguiendo = [];             // los podcasts y canales que se siguen, con lo que traen nuevo
   const enMusica = new Map();     // clave -> como va su viaje a la app Musica
   const descargas = new Map();    // id en la cola de descargas -> clave
@@ -285,6 +286,7 @@
 
   function pintaVista() {
     pintaMias();
+    marcaPagina();
     $("live-cabecera").hidden = !vista;
     if (!vista) {
       $("live-vuelve").hidden = true;
@@ -310,8 +312,9 @@
     // Lo mismo buscado en dos pestanas se llama igual: se dice en cual.
     const donde = desde && desde.titulo === vista.titulo && desde.modo !== vista.modo
       ? ` en ${$("live-modos").querySelector(`[data-modo-live="${desde.modo}"]`).textContent}` : "";
-    const vuelta = desde ? `Volver a ${desde.titulo}${donde}` : "";
-    $("live-atras").hidden = !vuelta || esMia(vista);
+    const sola = estrecha.matches && esMia(vista);   // aqui el buscador no se ve: se vuelve a Mis listas
+    const vuelta = sola && !esMia(desde) ? "Volver a Mis listas" : desde ? `Volver a ${desde.titulo}${donde}` : "";
+    $("live-atras").hidden = !vuelta || esMia(vista) && !sola;
     $("live-atras").title = $("live-vuelve").title = `${vuelta} (tecla de retroceso)`;
     $("live-atras").setAttribute("aria-label", vuelta);
     $("live-vuelve").hidden = !vuelta || !$("live-atras").hidden;
@@ -369,7 +372,7 @@
         <span class="texto"><span class="tema">${escapa(l.nombre)}</span>
           <span class="quien">${cuantas(l.canciones.length)}</span></span>
       </button></div>`).join("") || `<div class="vacio">Esta carpeta está vacía. Arrastra hasta ella
-        tus listas, o crea una con Nueva.</div>`;
+        tus listas<span class="solo-ancha">, o crea una con ＋</span>.</div>`;
     $("live-resultados").innerHTML = suyas + (vista.canciones.map((c, i) => `
       <div class="tema-live ${mia ? "mia" : ""} ${c.clave === sonando ? "suena-ahora" : ""}" data-clave="${escapa(c.clave)}">
         ${mia ? asa(c) : ""}
@@ -511,10 +514,14 @@
   function pintaImagen() {
     const c = cola[actual];
     const fila = verVideo && !acabada && c && tieneImagen(c) && !$("live").hidden
+      && (!estrecha.matches || entero || cine || pagina === "cola")   // en otra pestana no se ve
       && (cargando || audio.cargada)
       && $("live-cola").querySelector(".tema-live.suena-ahora");
     if (!fila) caja.remove();
-    else if (fila.nextElementSibling !== caja) fila.after(caja);
+    else {
+      const tras = entero && !cine ? $("live-portada") : fila;
+      if (tras.nextElementSibling !== caja) tras.after(caja);
+    }
     if (!fila && cine) ponCine(false);
     // Mientras carga el sonido no hay a que ir a la par.
     ponImagen(fila && !cargando && c.video_id ? c.video_id : "", cine ? 720 : 480);
@@ -525,6 +532,7 @@
     verVideo = si;
     if (!si) ponCine(false);
     pintaCola();
+    pintaReproductor();
     guardaAjustes({ video: si }).catch(() => {});
   }
 
@@ -550,6 +558,81 @@
     if (!si) enfocaActual();
   }
 
+  // -- la ventana estrecha: una cosa cada vez, como en el movil ---------------------
+
+  const estrecha = matchMedia("(max-width: 899px)");   // el mismo ancho que en live.css
+  let pagina = "buscar";   // lo que se ve: el centro, mis listas o la cola
+  let entero = false;      // el reproductor, abierto del todo
+
+  /* Una lista mia abierta se ve en el centro, pero se ha llegado por Mis listas. */
+  function marcaPagina() {
+    const enMia = esMia(vista);
+    $("live").dataset.pagina = pagina;
+    $("live").classList.toggle("en-mia", enMia);
+    const cual = pagina === "buscar" && enMia ? "mias" : pagina;
+    $("live-pestanas").querySelectorAll("button").forEach(b =>
+      b.dataset.pagina === cual ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  }
+
+  function ponPagina(cual) {
+    ponEntero(false);
+    if (!$("live-menu").hidden) cierraMenu();
+    const otra = pagina !== cual;
+    pagina = cual;
+    marcaPagina();
+    if (!otra) return;
+    pintaImagen();
+    if (cual === "cola") enfocaActual();
+  }
+
+  function ponEntero(si) {
+    if (entero === si) return;
+    entero = si;
+    $("live").classList.toggle("entero", si);
+    if (!$("live-menu").hidden) cierraMenu();
+    pintaReproductor();
+    pintaImagen();
+  }
+
+  $("live-pestanas").onclick = e => {
+    const cual = e.target.closest("button")?.dataset.pagina;
+    if (!cual) return;
+    const enMia = esMia(vista);
+    if (cual === "buscar") {
+      if (enMia) { dejaDeBuscar(); vuelve(deDondeVengo()); }
+      ponPagina("buscar");
+    } else if (cual === "mias" && enMia) {   // otra vez en Mis listas: a la portada, como en el movil
+      if (pagina !== "buscar") return ponPagina("buscar");
+      dejaDeBuscar();
+      vuelve(deDondeVengo());
+      ponPagina("mias");
+    } else ponPagina(cual);
+  };
+  $("live-entero").onclick = () => { ponEntero(true); $("live-baja").focus(); };
+  $("live-baja").onclick = () => { ponEntero(false); $("live-entero").focus(); };
+  document.addEventListener("keydown", e => {
+    if (!entero || cine || !["Escape", "Backspace"].includes(e.key)) return;
+    if (!$("live-menu").hidden || document.querySelector("dialog[open]")) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    $("live-baja").click();
+  }, true);
+  estrecha.addEventListener("change", () => {
+    ponEntero(false);
+    const alto = $("live-resultados").scrollTop;
+    if ($("live-form-renombra").hidden) pintaVista();   // la flecha de volver cambia de sitio
+    $("live-resultados").scrollTop = alto;
+    pintaImagen();
+    enfocaActual();
+  });
+  // Las pestanas de buscar van en una sola linea: la rueda del raton tambien las mueve.
+  $("live-modos").addEventListener("wheel", e => {
+    const m = $("live-modos");
+    if (m.scrollWidth <= m.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    m.scrollLeft += e.deltaY;
+  }, { passive: false });
+
   function enfocaActual() {
     const caja = $("live-cola");
     const f = caja.querySelector(".suena-ahora");
@@ -562,7 +645,7 @@
     const sonando = Boolean(c) && !audio.paused && !acabada;
     document.body.classList.toggle("sonando", sonando);
     $("live-barra").classList.toggle("cargando", cargando);
-    $("live-portada").innerHTML = c ? img(c.portada, 250) : "";
+    $("live-portada").innerHTML = c ? img(c.portada, entero ? 500 : 250) : "";
     $("live-tema").textContent = c ? c.titulo : "Nada sonando";
     $("live-quien").textContent = c ? c.artista : "Pulsa una canción para empezar";
     $("live-quien").classList.toggle("canal", Boolean(c?.canal));
@@ -584,6 +667,9 @@
     $("live-guarda").disabled = $("live-musica").disabled = !c;
     $("live-musica").dataset.musicaDe = c ? c.clave : "";
     $("live-musica").hidden = Boolean(c?.audio);
+    $("live-ver-video").hidden = !c || !tieneImagen(c);
+    $("live-ver-video").setAttribute("aria-pressed", verVideo);
+    $("live-ver-video").title = verVideo ? "Quitar el vídeo" : "Ver el vídeo";
     $("live-relacionadas").disabled = !c || buscandoMix || (!c.audio && (cargando || !c.video_id));
     if (!buscandoMix) $("live-relacionadas").textContent = c?.audio ? "Episodios" : "Relacionadas";
     pintaMusica();
@@ -845,6 +931,7 @@
   async function abreFuente(tipo, id, desde, largos = false) {
     const d = await pide(`/api/${tipo}/${id}${largos ? "?largos=true" : ""}`);
     if (!d) return;
+    ponPagina("buscar");   // se ha podido pedir desde la cola
     ensena({ titulo: d.titulo, clave: `${tipo} ${id}`, modo: tipo, fuente: { tipo, id }, sigue: d.sigue,
              largos, hasta: d.hasta, canciones: deFuente(tipo, d) }, desde);
     if (d.sigue) miraSiguiendo();   // ya se han visto: que se quite el aviso
@@ -881,7 +968,13 @@
     if (vista === v) pintaVista();
   };
 
-  const atras = () => { dejaDeBuscar(); vuelve(vista.desde); };
+  function sube() {
+    const aMias = estrecha.matches && esMia(vista) && !esMia(vista.desde);
+    vuelve(vista.desde);
+    if (aMias && pagina === "buscar") ponPagina("mias");
+  }
+  const atras = () => { dejaDeBuscar(); sube(); };
+  const hayAtras = () => Boolean(vista?.desde || estrecha.matches && esMia(vista));
   $("live-atras").onclick = $("live-vuelve").onclick = atras;
 
   /* El cursor se queda en el buscador al buscar o al cambiar de pestana, sin que
@@ -896,6 +989,7 @@
   // Retroceso vuelve atras, salvo escribiendo: ahi borra letras, como siempre.
   document.addEventListener("keydown", e => {
     if (e.key !== "Backspace" || e.metaKey || e.ctrlKey || e.altKey || $("live").hidden) return;
+    if (estrecha.matches && pagina !== "buscar") return;   // lo que se moveria no se ve
     const campo = e.target.closest("input:not([type=range], [type=checkbox]), textarea");
     if (campo && !(campo === $("live-texto") && deprestado)) return;
     if (!$("live-menu").hidden || document.querySelector("dialog[open]")) return;
@@ -903,7 +997,7 @@
     // deshace eso y se sigue viendo lo mismo.
     const marcada = $("live-modos").querySelector(".activo")?.dataset.modoLive || null;
     const aMedias = vista && (!$("live-buscando").hidden || marcada !== marcaDe(vista));
-    if (campo && !aMedias && !vista?.desde) return;   // no hay a donde volver: borra
+    if (campo && !aMedias && !hayAtras()) return;   // no hay a donde volver: borra
     e.preventDefault();
     if (e.repeat) return;   // con la tecla mantenida no se salta todo de golpe
     campo?.blur();
@@ -912,7 +1006,7 @@
       modo = vista.modo;
       if (!esMia(vista)) $("live-texto").value = vista.texto;
       marcaModo(marcaDe(vista));
-    } else if (vista?.desde) atras();
+    } else if (hayAtras()) atras();
   });
 
   $("live-resultados").onclick = async e => {
@@ -1049,25 +1143,34 @@
           </span>
         </button>
       </div>`);
+    const buscado = buscaLista?.trim();
     const entrada = l => {
       const suyas = l.carpeta && listasDe(mias, l.id, abc), abierta = abiertas.has(l.id);
       const puesta = (vista?.lista || vista?.carpeta) === l.id;
       return `
       <div class="tema-live ${puesta ? "suena-ahora" : ""}" data-fila="${l.id}">
-        ${suyas ? `<button class="pliega" data-pliega="${l.id}" aria-expanded="${abierta}"
+        ${suyas && !buscado ? `<button class="pliega" data-pliega="${l.id}" aria-expanded="${abierta}"
                 aria-label="${abierta ? "Plegar" : "Desplegar"} «${escapa(l.nombre)}»">${icono("pliega")}</button>` : ""}
         <button class="pulsa" data-mia="${l.id}" title="${escapa(l.nombre)}" ${puesta ? `aria-current="true"` : ""}>
           <span class="portada ${suyas ? "fija" : ""}">${suyas ? icono("carpeta") : img(portadaDe(l), 120)}</span>
           <span class="texto">
             <span class="tema">${escapa(l.nombre)}</span>
-            <span class="quien">${suyas ? cuantasListas(suyas.length) : cuantas(l.canciones.length)}</span>
+            <span class="quien">${l.de ? `${escapa(l.de)} · ` : ""}${suyas ? cuantasListas(suyas.length) : cuantas(l.canciones.length)}</span>
           </span>
         </button>
-      </div>${suyas && abierta ? `<div class="hijas">${suyas.map(entrada).join("")}</div>` : ""}`;
+      </div>${suyas && abierta && !buscado ? `<div class="hijas">${suyas.map(entrada).join("")}</div>` : ""}`;
     };
     $("live-abc").setAttribute("aria-pressed", abc);
     $("live-abc").title = abc ? "Están por orden alfabético. Pulsa para verlas como las has puesto tú."
       : "Están como las has puesto tú. Pulsa para verlas por orden alfabético.";
+    $("live-lupa-mias").hidden = mias.length < 2 && buscaLista === undefined;
+    $("live-lupa-mias").setAttribute("aria-expanded", buscaLista !== undefined);
+    $("live-filtra-mias").hidden = buscaLista === undefined;
+    if (buscado) {
+      $("live-mis-listas").innerHTML = buscaMias(mias, buscado, abc).map(entrada).join("")
+        || `<div class="vacio">No tienes ninguna lista con «${escapa(buscado)}».</div>`;
+      return;
+    }
     $("live-mis-listas").innerHTML = fija + (listasDe(mias, "", abc).map(entrada).join("") || `<div class="vacio">Todavía no tienes ninguna. Crea una, o guarda una
         canción desde los resultados.</div>`);
   }
@@ -1077,7 +1180,7 @@
     mias = d.listas;
     if (vista?.lista || vista?.carpeta) {
       const suya = vistaDeMia(mias, vista.lista || vista.carpeta, abc);
-      if (!suya) return vuelve(vista.desde);   // borrada
+      if (!suya) return sube();   // borrada
       vista = { ...vista, ...suya };
       pintaVista();
     } else pintaMias();
@@ -1114,11 +1217,13 @@
 
   function abreEscuchar() {
     dejaDeBuscar();
+    ponPagina("buscar");
     ensena({ titulo: "Para escuchar", escuchar: true, canciones: escucha.todos() }, deDondeVengo());
   }
 
   function abreSiguiendo() {
     dejaDeBuscar();
+    ponPagina("buscar");
     ensena({ ...SIGUIENDO, grupos: siguiendo }, deDondeVengo());
     miraSiguiendo();
   }
@@ -1129,6 +1234,7 @@
     dejaDeBuscar();
     const en = mias.find(l => l.id === id).en;
     if (en) abiertas.add(en);   // que se vea marcada en la columna
+    ponPagina("buscar");
     ensena(suya, desde);
   }
 
@@ -1136,6 +1242,25 @@
     abiertas[abre ? "add" : "delete"](id);
     pintaMias();
   }
+
+  function ponBuscaLista(texto) {
+    buscaLista = texto;
+    $("live-filtro-mias").value = texto || "";
+    pintaMias();
+  }
+  $("live-lupa-mias").innerHTML = icono("lupa");
+  $("live-lupa-mias").onclick = () => {
+    if (buscaLista !== undefined) return ponBuscaLista();
+    ponBuscaLista("");
+    $("live-filtro-mias").focus();
+  };
+  $("live-filtro-mias").oninput = e => { buscaLista = e.target.value; pintaMias(); $("live-mis-listas").scrollTop = 0; };
+  $("live-filtra-mias-cierra").onclick = () => { ponBuscaLista(); $("live-lupa-mias").focus(); };
+  $("live-filtro-mias").onkeydown = e => {
+    if (e.key === "Escape") { e.stopPropagation(); ponBuscaLista(); $("live-lupa-mias").focus(); }
+    // Con Intro se abre la primera, sin soltar el teclado.
+    if (e.key === "Enter") $("live-mis-listas").querySelector(buscaLista?.trim() ? "[data-mia]" : "no")?.click();
+  };
 
   $("live-abc").onclick = () => {
     abc = !abc;
@@ -1151,6 +1276,7 @@
     }
     const lista = e.target.closest("[data-mia]");
     if (lista) {
+      if (estrecha.matches || buscaLista?.trim()) return abreMia(lista.dataset.mia);
       const { mia } = lista.dataset, carpeta = mias.some(l => l.id === mia && l.carpeta);
       // La carpeta que ya se esta viendo, se pliega.
       if (carpeta) pliega(mia, vista?.carpeta !== mia || !abiertas.has(mia));
@@ -1215,7 +1341,7 @@
   $("live-mis-listas").addEventListener("dragstart", e => e.preventDefault());   // las caratulas se arrastran solas
   $("live-mis-listas").addEventListener("pointerdown", e => {
     const fila = e.target.closest("[data-fila]");
-    if (!fila || e.button !== 0 || e.target.closest("[data-pliega]")) return;
+    if (!fila || buscaLista?.trim() || e.button !== 0 || e.target.closest("[data-pliega]")) return;
     const caja = $("live-mis-listas"), mia = mias.find(l => l.id === fila.dataset.fila);
     const raya = document.createElement("i"), sombra = document.createElement("div");
     let va = null;
@@ -1291,6 +1417,7 @@
     const lista = await creaLista(nombre, [], { carpeta: nuevaCarpeta, en });
     if (!lista) return;
     $("live-form-nueva").hidden = true;
+    if (buscaLista !== undefined) ponBuscaLista();   // que se vea la nueva
     if (en) return pliega(en, true);
     // Con una busqueda delante se crea para guardar cosas de ella: no se quita.
     if (!vista || esMia(vista)) return abreMia(lista.id);
@@ -1571,6 +1698,7 @@
       if (mio !== busqueda) return;
       // Pedirlas dos veces seguidas no apila vistas: se vuelve a lo de antes.
       const desde = (vista?.relacionadas ? vista.desde : vista) || null;
+      ponPagina("buscar");
       ensena({ titulo: `Como «${c.titulo}»`, relacionadas: true, entera: true, canciones }, desde);
     } catch (error) {
       avisaLive(error.message, true);
@@ -1590,6 +1718,8 @@
 
   // -- el video ------------------------------------------------------------------------
 
+  $("live-ver-video").innerHTML = icono("video");
+  $("live-ver-video").onclick = () => ponVideo(!verVideo);
   $("live-amplia").innerHTML = icono("amplia");
   $("live-amplia").title = "Ver en grande";
   $("live-amplia").setAttribute("aria-label", "Ver en grande");
@@ -1901,7 +2031,7 @@
     pintaImagen();   // en las descargas no se ve: que no siga bajando
   }
   $("abrir-live").onclick = () => cambia(true);
-  $("cerrar-live").onclick = () => cambia(false);
+  $("cerrar-live").onclick = () => { $("conectar").close(); cambia(false); };
 
   document.addEventListener("keydown", e => {
     if ($("live").hidden || e.code !== "Space" || e.target.closest("input, button, textarea")) return;
@@ -1912,6 +2042,7 @@
   cambia(location.hash !== DESCARGAS);
   pintaVolumen();
   pintaMias();
+  marcaPagina();
   pintaTodo();
   fetch("/api/live/listas").then(r => r.ok ? r.json() : Promise.reject())
     .then(d => {

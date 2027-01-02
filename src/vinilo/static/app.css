@@ -57,6 +57,11 @@ body {
 .titulo-fila .logo { margin-bottom: 0; }
 .titulo-fila { margin-bottom: 1.5rem; }
 
+@media (max-width: 33rem) {   /* que el boton Live no se salga: es la unica vuelta */
+  .app { padding: 1.5rem 1.2rem 3rem; }
+  .titulo-fila .logo { font-size: 6.4vw; }
+}
+
 #recargar {
   width: 26px; height: 26px; flex: none; margin-top: .3rem;
   font-size: calc(15px * var(--letra)); line-height: 1; cursor: pointer;

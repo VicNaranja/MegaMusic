@@ -19,6 +19,7 @@
   const vistas = { buscar: null, mias: null };   // `vista.desde` es a donde se vuelve
   const busquedas = { buscar: 0, mias: 0 };      // para ignorar lo que llega cuando ya se ha pedido otra cosa
   let mias = [], leidas = false;
+  let buscaLista;   // lo que se busca entre mis listas; sin definir, no se busca
   // Por su nombre o como se han puesto: lo que diga el Mac, hasta que se elija aqui.
   let abc = false, abcAqui = null;
   try { abcAqui = JSON.parse(localStorage.getItem("listas-abc")); } catch { /* sin almacen */ }
@@ -442,18 +443,29 @@
       <span class="letras"><span class="tema">${escapa(titulo)}</span><span class="quien">${cuantos}</span></span></button></div>`;
   const entradaMia = l => l.carpeta
     ? entrada(`data-mia="${l.id}"`, icono("carpeta"), l.nombre, 0, cuantasListas(mias.filter(x => x.en === l.id).length))
-    : entrada(`data-mia="${l.id}"`, img(l.canciones.find(c => c.portada)?.portada, 120), l.nombre, l.canciones.length);
+    : entrada(`data-mia="${l.id}"`, img(l.canciones.find(c => c.portada)?.portada, 120), l.nombre, 0,
+              (l.de ? `${escapa(l.de)} · ` : "") + cuantas(l.canciones.length));
 
   function portadaMias() {
-    const n = escucha.todos().length;
     return `<header class="cabeza"><h1>Mis listas</h1>${mias.length > 1
-      ? `<button class="secundario" data-abc aria-pressed="${abc}" aria-label="Por orden alfabético">A–Z</button>` : ""}
-      <button class="secundario" data-nueva>Nueva</button></header>` +
+      ? `<button class="mando" data-lupa-mias aria-label="Buscar entre mis listas" aria-expanded="${buscaLista !== undefined}">${icono("lupa")}</button>
+         <button class="secundario" data-abc aria-pressed="${abc}" aria-label="Por orden alfabético">A–Z</button>` : ""}
+      <button class="secundario" data-nueva>Nueva</button></header>` + (buscaLista === undefined ? "" : `<div class="filtra">
+        <input type="search" data-busca-lista value="${escapa(buscaLista)}" placeholder="Buscar entre mis listas"
+          aria-label="Buscar entre mis listas" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></div>`) +
+      `<div data-las-mias>${lasMias()}</div>`;
+  }
+
+  function lasMias() {
+    const n = escucha.todos().length, buscado = buscaLista?.trim();
+    if (buscado) return buscaMias(mias, buscado, abc).map(entradaMia).join("") ||
+      `<div class="vacio">No tienes ninguna lista con «${escapa(buscado)}».</div>`;
+    return (
       entrada("data-escuchar", icono("escucha"), "Para escuchar", n,
         cuantosQuedan(n)) +
       (siguiendo.length ? entrada("data-siguiendo", icono("sigue"), "Siguiendo", 0, cuantosSigo(siguiendo)) : "") +
       (listasDe(mias, "", abc).map(entradaMia).join("") ||
-        (leidas ? `<div class="vacio">Todavía no tienes ninguna. Las que crees aquí también salen en el Mac.</div>` : ""));
+        (leidas ? `<div class="vacio">Todavía no tienes ninguna. Las que crees aquí también salen en el Mac.</div>` : "")));
   }
 
   function pintaCola() {
@@ -812,6 +824,11 @@
     else if ("todo" in d) ponYa(aLaVista(v));
     else if ("todoCola" in d) { anade(aLaVista(v)); avisa("Añadidas a la cola"); }
     else if (d.mia) abreMia(d.mia, v || null);
+    else if ("lupaMias" in d) {
+      buscaLista = buscaLista === undefined ? "" : undefined;
+      pintaVista(cual);
+      $(`ver-${cual}`).querySelector("[data-busca-lista]")?.focus();
+    }
     else if ("lupa" in d) {
       if (v.filtro === undefined) v.filtro = ""; else delete v.filtro;
       pintaVista(cual);
@@ -832,11 +849,15 @@
   };
   for (const cual of ["buscar", "mias"]) {
     $(`ver-${cual}`).addEventListener("input", e => {
+      if ("buscaLista" in e.target.dataset) {   // solo las filas: el teclado no se va
+        buscaLista = e.target.value;
+        $(`ver-${cual}`).querySelector("[data-las-mias]").innerHTML = lasMias();
+      }
       if (!("filtro" in e.target.dataset)) return;
       vistas[cual].filtro = e.target.value;
       filtraVista(cual);
     });
-    $(`ver-${cual}`).addEventListener("keydown", e => { if (e.key === "Enter" && "filtro" in e.target.dataset) e.target.blur(); });
+    $(`ver-${cual}`).addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("[data-filtro], [data-busca-lista]")) e.target.blur(); });
   }
 
   $("ver-cola").onclick = e => {
@@ -981,7 +1002,9 @@
     if (mia && document.activeElement?.matches("[data-filtro]") &&
         JSON.stringify(vistaDeMia(mias, mia, abc)?.canciones) === JSON.stringify(v.canciones)) return;
     if (mia) vistas.mias = alDiaMia(v);
-    if (!v || mia) pintaVista("mias");
+    const buscando = !v && document.activeElement?.matches("[data-busca-lista]");
+    if (buscando) $("ver-mias").querySelector("[data-las-mias]").innerHTML = lasMias();
+    else if (!v || mia) pintaVista("mias");
   }
   const lee = () => pide("api/live/listas").then(recibe).catch(() => {});   // el corte ya se avisa arriba
 

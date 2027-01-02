@@ -182,6 +182,14 @@ const filtro = texto => {
     return palabras.every(p => todo.includes(p));
   };
 };
+/* Mis listas por su nombre o el de su carpeta: «camaron leyenda» da con la lista
+ * Leyenda de la carpeta Camaron. Si casa la carpeta, sale ella y lo que lleva. */
+function buscaMias(mias, texto, abc) {
+  const pasa = filtro(texto);
+  return listasDe(mias, "", abc).flatMap(l => !l.carpeta ? (pasa(l.nombre) ? [l] : [])
+    : [...(pasa(l.nombre) ? [l] : []),
+       ...listasDe(mias, l.id, abc).filter(h => pasa(h.nombre, l.nombre)).map(h => ({ ...h, de: l.nombre }))]);
+}
 const pasaCancion = (texto, c) => filtro(texto)(c.titulo, c.artista, c.album);
 
 // -- arrastrar filas para ordenarlas ---------------------------------------------

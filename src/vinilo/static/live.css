@@ -49,10 +49,11 @@
 .live .tarjeta > header { min-height: 56px; }
 
 /* -- columna 1: mis listas ------------------------------------------------ */
-.live-marca { padding: 1.1rem 1rem .9rem; border-bottom: 1px solid var(--borde); }
-.live-titulo { display: flex; align-items: center; justify-content: space-between; gap: .4rem; margin-bottom: .7rem; }
-.live-marca .logo { font-size: clamp(.9rem, min(9.5cqw, 14cqw - 10px), 1.9rem); margin: 0; }
-.live-titulo .redondo { flex: none; margin: 0 -.3rem 0 0; }
+.live-marca { padding: 1.1rem .7rem 1.1rem 1rem; border-bottom: 1px solid var(--borde); }
+.live-titulo { display: flex; align-items: center; justify-content: space-between; gap: .3rem; }
+/* Todo lo que da el ancho de la columna, quitando los margenes y el engranaje. */
+.live-marca .logo { font-size: clamp(.9rem, calc((100cqw - 62px) / 7.3), 3rem); margin: 0; white-space: nowrap; }
+.live-titulo .redondo { flex: none; margin: 0; width: 28px; }
 .live .vacio { padding: 2rem 1.2rem; font-size: calc(13px * var(--letra)); }
 
 /* -- columna 2: buscar y elegir ------------------------------------------- */
@@ -194,9 +195,15 @@
 #live-cabecera .redondo { margin: 0 -.25rem; }
 #live-mis-listas .tema-live { border-bottom: 0; }
 #live-mis-listas .pulsa { padding-right: 1rem; }
-.live > aside > header { gap: .4rem; }
-.live > aside > header h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live > aside > header { gap: .15rem; }
+.live > aside > header h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .live > aside > header .secundario { flex: none; padding-left: .4rem; padding-right: .4rem; }
+@container (max-width: 215px) {
+  .live > aside > header { padding-left: .8rem; padding-right: .3rem; }
+  .live > aside > header h2 { font-size: calc(12.5px * var(--letra)); }
+  .live > aside > header .redondo { width: 24px; }
+  .live > aside > header .secundario { padding: .25rem .25rem; }
+}
 .tema-live[hidden] { display: none; }
 
 /* Carpetas: la flecha va en el margen, para que todas las caratulas queden en linea. */
@@ -224,14 +231,16 @@
   background: var(--panel-alto); border: 1px solid var(--borde); border-radius: 8px; box-shadow: 0 8px 22px rgba(0,0,0,.55);
 }
 
-#live-filtra { display: flex; align-items: center; gap: .5rem; padding: .6rem 1rem; border-bottom: 1px solid var(--borde); }
-#live-filtra[hidden] { display: none; }
-#live-filtra input {
+.filtra { display: flex; align-items: center; gap: .5rem; padding: .6rem 1rem; border-bottom: 1px solid var(--borde); }
+.filtra[hidden] { display: none; }
+.filtra input {
   flex: 1; min-width: 0; padding: .45rem .7rem; font: inherit; font-size: calc(13px * var(--letra));
   color: var(--texto); background: var(--fondo); border: 1px solid var(--borde); border-radius: 7px;
 }
-#live-filtra .redondo { margin: 0; }
-#live-lupa[aria-expanded=true] { color: var(--acento); }
+.filtra .redondo { margin: 0; }
+.live > aside > header .redondo { margin: 0; }
+.live > aside > header .redondo:not([hidden]) ~ .secundario { margin-left: .15rem; }
+.redondo[aria-expanded=true] { color: var(--acento); }
 .filtrando .asa { visibility: hidden; }   /* con huecos no se puede ordenar */
 .menu small { color: var(--tenue); }
 .pulsa .portada.fija svg { opacity: 1; fill: var(--acento); filter: none; }
@@ -354,6 +363,9 @@
   color: var(--texto); background: var(--panel); border: 1px solid var(--borde); border-radius: 12px;
   font-size: calc(14px * var(--letra)); overflow-y: auto;
 }
+.conectar > .otro { margin-top: .2rem; padding-top: 1rem; border-top: 1px solid var(--borde); }
+.ajuste { padding: .5rem 1.2rem 1.2rem; }
+.ajuste p { margin: 0 0 .8rem; color: var(--tenue); font-size: calc(13px * var(--letra)); }
 .conectar::backdrop { background: rgba(0,0,0,.6); }
 .conectar header { display: flex; align-items: center; padding: .9rem .6rem .9rem 1.2rem; border-bottom: 1px solid var(--borde); }
 .conectar h2 { flex: 1; margin: 0; font-size: calc(16px * var(--letra)); }
@@ -407,3 +419,103 @@
 .cine > .reproductor { z-index: 4; transition: opacity .2s; }
 .cine.quieto > .reproductor { opacity: 0; pointer-events: none; }
 .cine.quieto, .cine.quieto .imagen { cursor: none; }
+
+/* -- la ventana estrecha: como en el movil ---------------------------------------
+   Una cosa cada vez, con pestanas abajo. El reproductor es una tira que se abre
+   a toda la app. Son los mismos elementos, colocados de otra manera: al ensanchar
+   la ventana todo sigue donde estaba. El ancho, tambien en live.js. */
+#live-pestanas, #live-baja, #live-entero, .reproductor #live-ver-video { display: none; }
+
+@media (max-width: 899px) {
+  .live {
+    --hueco: 0px; grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto;
+  }
+  .live > aside, .live > main, .live > section { grid-area: 1 / 1; border: 0; border-radius: 0; }
+  .live:not([data-pagina=mias]) > aside,
+  .live:not([data-pagina=buscar]) > main,
+  .live:not([data-pagina=cola]):not(.cine) > section,
+  .live > .tirador, .en-mia .live-busca, .solo-ancha { display: none; }
+
+  .live-marca { padding: .9rem 1rem; }
+  .live-marca .logo { font-size: clamp(.9rem, calc((100cqw - 62px) / 7.3), 2rem); }
+
+  .live-busca { padding: .8rem 1rem; }
+  .live-busca .modos { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -1rem .7rem; padding: 0 1rem; }
+  .live-busca .modos::-webkit-scrollbar { display: none; }
+  .live-busca .modo { flex: none; }
+
+  #live-cabecera { gap: .6rem; }
+  #live-cabecera h2 { flex: 1 1 30%; }
+
+  #live-pestanas {
+    grid-area: 3 / 1; display: flex;
+    background: var(--panel); border-top: 1px solid var(--borde);
+  }
+  #live-pestanas button {
+    flex: 1; min-height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    font: inherit; font-size: calc(11px * var(--letra)); color: var(--tenue); background: none; border: 0; cursor: pointer;
+  }
+  #live-pestanas button:hover { color: var(--texto); }
+  #live-pestanas button:focus-visible { outline-offset: -3px; }
+  #live-pestanas button[aria-current] { color: var(--acento); }
+  #live-pestanas svg { width: 22px; height: 22px; fill: currentColor; }
+  .aviso-live { bottom: 8.2rem; width: max-content; }
+
+  /* La tira. */
+  .live .reproductor {
+    grid-area: 2 / 1; position: relative; display: flex; gap: .6rem; padding: .5rem .9rem;
+    border: 0; border-top: 1px solid var(--borde); border-radius: 0;
+  }
+  .ahora { flex: 1; position: relative; gap: .7rem; }
+  .ahora .portada { width: 42px; height: 42px; }
+  .ahora .texto { flex: 1; }
+  #live-entero {
+    position: absolute; inset: -.3rem; display: block; padding: 0;
+    background: none; border: 0; border-radius: 8px; cursor: pointer;
+  }
+  .live:not(.entero) :is(.ahora > .redondo, #live-prev, .salto, .volumen) { display: none; }
+  .live:not(.entero, .cine) .avance { position: absolute; left: 0; right: 0; bottom: 0; pointer-events: none; }
+  .live:not(.entero, .cine) .avance span { display: none; }
+  .live:not(.entero, .cine) .avance input { height: 2px; }
+  .live:not(.entero, .cine) .avance input::-webkit-slider-runnable-track { height: 2px; border-radius: 0; }
+  .live:not(.entero, .cine) .avance input::-webkit-slider-thumb { visibility: hidden; }
+
+  /* Abierto del todo. */
+  .entero:not(.cine) > .reproductor {
+    position: fixed; inset: 0; z-index: 3; flex-direction: column; justify-content: safe center; gap: 1.3rem;
+    padding: 3.2rem 1.6rem 1.6rem; overflow-y: auto; background: var(--fondo);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .entero:not(.cine) > .reproductor > :not(#live-baja) { flex: none; width: 100%; max-width: 460px; }
+  .entero #live-entero { display: none; }
+  .entero:not(.cine) #live-baja { display: grid; position: absolute; top: .7rem; left: .9rem; width: 36px; height: 36px; margin: 0; }
+  #live-baja svg { width: 26px; height: 26px; }
+  .entero:not(.cine) .ahora { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 1.2rem .3rem; }
+  .entero:not(.cine) .ahora .portada {
+    grid-column: 1 / -1; justify-self: center; width: min(100%, 46vh); height: auto; aspect-ratio: 1; border-radius: 12px;
+  }
+  .entero:not(.cine) .ahora .portada:has(+ .imagen) { display: none; }
+  .entero:not(.cine) .ahora .imagen { grid-column: 1 / -1; margin: 0; width: 100%; }
+  .entero:not(.cine) .ahora .texto .tema { font-size: calc(19px * var(--letra)); font-weight: 600; white-space: normal; }
+  .entero:not(.cine) .ahora .texto .quien { font-size: calc(14px * var(--letra)); }
+  .entero:not(.cine) .ahora > .redondo { margin: 0; width: 38px; height: 38px; }
+  .entero:not(.cine) .ahora > .redondo:not([hidden]), .entero:not(.cine) #live-ver-video:not([hidden]) { display: grid; }
+  .entero #live-ver-video[aria-pressed=true] { color: var(--acento); }
+  .ahora .redondo svg { width: 20px; height: 20px; }
+  .entero:not(.cine) .mandos { flex-direction: column-reverse; gap: 1rem; }
+  .entero:not(.cine) .botones { gap: 1rem; }
+  .entero:not(.cine) .botones .redondo { width: 44px; height: 44px; }
+  .entero:not(.cine) .botones .redondo svg { width: 28px; height: 28px; }
+  .entero:not(.cine) .botones .grande { width: 64px; height: 64px; }
+  .entero:not(.cine) .botones .grande svg { width: 32px; height: 32px; }
+  .entero:not(.cine) #live-velocidad { width: auto; height: 28px; }
+  .entero:not(.cine) .volumen input { max-width: none; }
+
+  /* Con el video llenando la app, los mandos abajo y sin pestanas. */
+  .cine #live-pestanas { display: none; }
+  .cine > .reproductor { flex-wrap: wrap; align-self: end; }
+  .cine .ahora > :is(.redondo, #live-entero), .cine .volumen { display: none; }
+  .cine .mandos { display: contents; }
+  .cine .avance { order: 3; flex: 1 0 100%; }
+}

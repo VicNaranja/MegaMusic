@@ -13,7 +13,7 @@ import webview
 from vinilo import api, config, tele
 
 ANCHO, ALTO = 1280, 880
-MINIMO = (940, 600)
+MINIMO = (360, 560)   # por debajo de 900 de ancho, Live se ve como en el movil
 
 
 def _recuerda_ventana(window) -> None:

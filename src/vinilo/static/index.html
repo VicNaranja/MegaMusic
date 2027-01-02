@@ -98,20 +98,24 @@
 </aside>
 
 <!-- Modo Live: escuchar sin descargar -->
-<div class="live" id="live">
+<div class="live" id="live" data-pagina="buscar">
   <aside class="tarjeta">
     <div class="live-marca">
       <div class="live-titulo">
         <h1 class="logo">Mega<span>Music</span></h1>
         <button class="redondo" id="abrir-ajustes" title="Ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg></button>
       </div>
-      <button class="secundario" id="cerrar-live">← Descargas</button>
     </div>
     <header>
       <h2>Mis listas</h2>
-      <button class="secundario" id="live-abc" aria-pressed="false" style="margin-left:auto">A–Z</button>
-      <button class="secundario" id="live-nueva" title="Crear una lista o una carpeta">Nueva</button>
+      <button class="redondo" id="live-lupa-mias" title="Buscar entre mis listas" aria-label="Buscar entre mis listas" aria-expanded="false"></button>
+      <button class="secundario" id="live-abc" aria-pressed="false">A–Z</button>
+      <button class="redondo" id="live-nueva" title="Crear una lista o una carpeta" aria-label="Crear una lista o una carpeta">＋</button>
     </header>
+    <div class="filtra" id="live-filtra-mias" hidden>
+      <input id="live-filtro-mias" placeholder="Buscar entre mis listas" aria-label="Buscar entre mis listas" autocomplete="off" spellcheck="false">
+      <button class="redondo" id="live-filtra-mias-cierra" title="Dejar de buscar (Esc)" aria-label="Dejar de buscar">✕</button>
+    </div>
     <form class="live-nombre" id="live-form-nueva" hidden>
       <input id="live-nombre-nueva" placeholder="Nombre de la lista" aria-label="Nombre de la lista nueva" maxlength="80" autocomplete="off">
       <div class="modos" id="live-que-nueva">
@@ -163,7 +167,7 @@
       <button class="secundario" id="live-todo-cola">A la cola</button>
       <button class="principal" id="live-todo">Reproducir</button>
     </header>
-    <div id="live-filtra" hidden>
+    <div class="filtra" id="live-filtra" hidden>
       <input id="live-filtro" aria-label="Buscar aquí dentro" autocomplete="off" spellcheck="false">
       <button class="redondo" id="live-filtra-cierra" title="Dejar de buscar (Esc)" aria-label="Dejar de buscar">✕</button>
     </div>
@@ -192,6 +196,7 @@
        aria-label="Ancho de la cola" title="Arrastra para cambiar el ancho. Doble clic: el de siempre."></div>
 
   <footer class="tarjeta reproductor" id="live-barra">
+    <button class="redondo" id="live-baja" title="Cerrar el reproductor (Esc)" aria-label="Cerrar el reproductor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
     <div class="ahora">
       <span class="portada" id="live-portada"></span>
       <span class="texto">
@@ -200,6 +205,8 @@
       </span>
       <button class="redondo" id="live-guarda" title="Guardar en una lista" aria-label="Guardar en una lista la que suena"></button>
       <button class="redondo musica" id="live-musica"></button>
+      <button class="redondo" id="live-ver-video" aria-pressed="false"></button>
+      <button id="live-entero" title="Abrir el reproductor" aria-label="Abrir el reproductor"></button>
     </div>
     <div class="mandos">
       <div class="botones">
@@ -224,6 +231,11 @@
       <input type="range" id="live-volumen" min="0" max="1" step="0.01" value="1" aria-label="Volumen">
     </div>
   </footer>
+  <nav id="live-pestanas" aria-label="Secciones">
+    <button data-pagina="buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg>Buscar</button>
+    <button data-pagina="mias"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zM4 11h16v2H4zM4 16h10v2H4z"/></svg>Mis listas</button>
+    <button data-pagina="cola"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5l7 4.5L4 14zM13 6h7v2h-7zM13 11h7v2h-7zM4 16h16v2H4z"/></svg>Cola</button>
+  </nav>
   <div class="menu" id="live-menu" role="dialog" aria-label="Guardar en una lista" hidden></div>
   <div class="aviso-live" id="live-aviso" role="status" hidden></div>
   <audio id="live-audio" preload="auto"></audio>
@@ -239,7 +251,12 @@
       <h2 id="conectar-titulo">Ajustes</h2>
       <button class="redondo" id="conectar-cierra" title="Cerrar" aria-label="Cerrar">✕</button>
     </header>
-    <h3>Conectar móvil</h3>
+    <h3>Descargas</h3>
+    <div class="ajuste">
+      <p>La pantalla para bajar listas y discos enteros en MP3. Lo que suena no se para.</p>
+      <button class="secundario" id="cerrar-live">Abrir Descargas</button>
+    </div>
+    <h3 class="otro">Conectar móvil</h3>
     <div id="conectar-cuerpo" aria-live="polite"></div>
   </dialog>
 </div>

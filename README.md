@@ -19,7 +19,7 @@ Buscas una lista o un disco por su nombre, eliges qué canciones quieres y MegaM
 
 ### Modo Live
 
-La app se abre en Live, un reproductor a tres columnas: pulsas una canción y suena en streaming, sin guardarla en disco. Con *← Descargas* vas a la pantalla de siempre y con *Live* vuelves; la música sigue sonando al cambiar de una a otra.
+La app se abre en Live, un reproductor a tres columnas (o a una, como en el móvil, si estrechas la ventana): pulsas una canción y suena en streaming, sin guardarla en disco. La pantalla de descargas está en *Ajustes* (el engranaje), y con *Live* vuelves; la música sigue sonando al cambiar de una a otra.
 
 - **Buscar** canciones, discos, listas o vídeos de YouTube, y también por **género, época o ambiente** («flamenco», «años 80», «para correr»): junta las listas públicas de ese tema y pone primero las canciones en las que coinciden.
 - **La cola sigue ahí** al cerrar y volver a abrir la app, parada y por donde ibas.

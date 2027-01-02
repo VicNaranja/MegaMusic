@@ -68,7 +68,8 @@ input[type=search]:focus, .hoja input:focus { outline: none; border-color: var(-
 .cabeza h1 { font-size: 26px; }
 .cabeza .mando { margin: 0 -.3rem 0 -.7rem; }
 .cabeza .mando[data-lupa], .cabeza .mando[data-opciones] { margin: 0 -.5rem; }
-.mando[data-lupa] svg { fill: currentColor; }
+.cabeza .mando[data-lupa-mias] { margin: 0 -.3rem; }
+.mando[data-lupa-mias] svg, .mando[data-lupa] svg { fill: currentColor; }
 .mando[aria-expanded=true] { color: var(--acento); }
 .filtra { padding: 0 var(--der) .6rem var(--izq); }
 .fila[hidden], [data-sus-canciones][hidden] { display: none; }
