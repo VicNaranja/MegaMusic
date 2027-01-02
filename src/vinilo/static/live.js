@@ -421,7 +421,6 @@
 
   let verVideo = false;
   let cine = false;       // llenando la app
-  let desdeCine = 0;
   const caja = $("live-imagen");
   const ponImagen = sigueImagen(audio, caja);
   const tieneImagen = c => porPartes && !c.audio && !c.error;
@@ -457,7 +456,6 @@
   function ponCine(si) {
     if (cine === si) return;
     cine = si;
-    desdeCine = performance.now();
     $("live").classList.toggle("cine", si);
     $("live-amplia").hidden = si;
     $("live-sin-video").innerHTML = si ? icono("reduce") : "✕";
@@ -1298,20 +1296,11 @@
   $("live-amplia").setAttribute("aria-label", "Ver en grande");
   $("live-amplia").onclick = () => ponCine(true);
   $("live-sin-video").onclick = () => cine ? ponCine(false) : ponVideo(false);
-  /* En pequeno, pulsarlo lo agranda. En grande lo para y lo sigue, y con doble
-   * clic vuelve a la cola: por eso la pausa espera un poco. El segundo clic de
-   * quien lo ha agrandado con dos no cuenta. */
-  let relojClic = 0;
-  // Los botones, aparte: cambian de dibujo al pulsarlos, y mirar despues si lo
-  // pulsado esta dentro de un boton diria que no.
-  caja.querySelector(".sobre").onclick = e => e.stopPropagation();
-  caja.onclick = e => {
-    if (!cine) return ponCine(true);
-    if (performance.now() - desdeCine < 500) return;
-    clearTimeout(relojClic);
-    if (e.detail > 1) ponCine(false);
-    else relojClic = setTimeout(() => { if (cine) alterna(); }, 250);
-  };
+  // Con doble clic se agranda o vuelve a la cola, salvo que empezara en un boton:
+  // el segundo clic cae ya sobre el video y lo desharia.
+  let enBoton = false;
+  caja.addEventListener("click", e => { if (e.detail === 1) enBoton = Boolean(e.target.closest("button")); }, true);
+  caja.ondblclick = () => { if (!enBoton) ponCine(!cine); };
   ["pointermove", "pointerdown", "keydown"].forEach(e => document.addEventListener(e, () => { if (cine) despierta(); }));
   audio.addEventListener("pause", despierta);
   audio.addEventListener("play", despierta);

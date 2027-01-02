@@ -315,7 +315,7 @@
 
 /* -- el video de lo que suena -------------------------------------------------- */
 .imagen {
-  position: relative; margin: .3rem 1rem .8rem; aspect-ratio: 16 / 9; cursor: pointer;
+  position: relative; margin: .3rem 1rem .8rem; aspect-ratio: 16 / 9;
   background: #000; border-radius: 8px; overflow: hidden;
 }
 .live > .imagen { display: none; }   /* sin colgar aun de la cola */
@@ -344,7 +344,7 @@
   position: fixed; inset: 0; z-index: 3; border: 0; border-radius: 0; background: #000;
   -webkit-backdrop-filter: none; backdrop-filter: none;   /* con el, lo de dentro no podria salir de la columna */
 }
-.cine .imagen { visibility: visible; position: fixed; inset: 0; margin: 0; border-radius: 0; aspect-ratio: auto; cursor: default; }
+.cine .imagen { visibility: visible; position: fixed; inset: 0; margin: 0; border-radius: 0; aspect-ratio: auto; }
 .cine .imagen .sobre { top: 1rem; right: 1rem; }
 .cine #live-cola .imagen .redondo { width: 38px; height: 38px; }
 .cine > .reproductor { z-index: 4; transition: opacity .2s; }
