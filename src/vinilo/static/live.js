@@ -1262,15 +1262,17 @@
       pintaMias();
       pintaCola();   // lo que haya cambiado mientras tanto
       if (ev.type !== "pointerup" || !va) return;
-      const { id, nombre } = va, una = canciones.length === 1;
+      const { id, nombre } = va, mueveLas = pasa(ev);
+      const van = await sinRepes(id, mueveLas ? canciones : canciones.filter(c => !c.sinVideo || c.original));
+      if (!van) return;
+      const una = van.length === 1;
       const trae = async () => {
-        const d = await cambiaLista(id, "traer", { desde, claves: canciones.map(c => c.clave) });
-        if (d) avisaLive(`${una ? `«${canciones[0].titulo}» está` : `${cuantas(canciones.length)} están`} ahora en «${nombre}»`);
+        const d = await cambiaLista(id, "traer", { desde, claves: van.map(c => c.clave) });
+        if (d) avisaLive(`${una ? `«${van[0].titulo}» está` : `${cuantas(van.length)} están`} ahora en «${nombre}»`);
         return d;
       };
-      const mueveLas = pasa(ev);
       const d = mueveLas ? await trae()
-        : await cambiaLista(id, "anadir", { canciones: canciones.filter(c => !c.sinVideo || c.original).map(c => ficha(c)) });
+        : await cambiaLista(id, "anadir", { canciones: van.map(c => ficha(c)) });
       if (!d) return;
       if (vista?.elegidas?.size) elige([]);
       if (!mueveLas) avisaLive(!d.resultado ? `${una ? "Ya estaba" : "Ya estaban todas"} en «${nombre}»`
@@ -1539,6 +1541,35 @@
       return null;
     }
   }
+
+  /* Antes de ponerlas en esa lista: si alguna ya esta en otra version, pregunta.
+   * Devuelve las que hay que poner, o null si se echa atras. */
+  function sinRepes(id, canciones) {
+    const lista = mias.find(l => l.id === id), repes = lista ? repetidasEn(lista, canciones) : [];
+    if (!repes.length) return canciones;
+    const una = repes.length === 1, sola = canciones.length === 1;
+    const claves = new Set([...lista.canciones, ...repes.map(r => r.c)].map(c => c.clave));
+    const nuevas = canciones.filter(c => !claves.has(c.clave)).length;
+    const nombra = c => escapa([c.titulo, c.artista].filter(Boolean).join(" · ")) + (c.duracion ? ` (${duracion(c.duracion)})` : "");
+    $("repes-titulo").textContent = una ? "Esta canción ya la tienes" : `${repes.length} canciones ya las tienes`;
+    $("repes-que").textContent = `En «${lista.nombre}» ya hay ${una ? "una que parece la misma" : "otras que parecen las mismas"}:`;
+    $("repes-lista").innerHTML = repes.map(r => `<li>${nombra(r.otra)}<small>La que vas a poner: ${nombra(r.c)}</small></li>`).join("");
+    $("repes-botones").innerHTML = `<button class="secundario" data-que="">${sola ? "No ponerla" : "Cancelar"}</button>` + (nuevas
+      ? `<button class="secundario" data-que="todas">Ponerlas todas</button>
+         <button class="secundario" data-que="nuevas">Solo ${nuevas === 1 ? "la nueva" : `las ${nuevas} nuevas`}</button>`
+      : `<button class="secundario" data-que="todas">${una ? "Ponerla" : "Ponerlas"} igualmente</button>`);
+    const caja = $("repes");
+    caja.returnValue = "";
+    caja.showModal();
+    $("repes-lista").scrollTop = 0;
+    $("repes-botones").lastElementChild.focus();
+    return new Promise(vale => caja.onclose = () => vale(caja.returnValue === "todas" ? canciones
+      : caja.returnValue === "nuevas" ? canciones.filter(c => !repes.some(r => r.c === c)) : null));
+  }
+  $("repes").onclick = e => {
+    const boton = e.target.closest("[data-que]");
+    if (boton || e.target === $("repes")) $("repes").close(boton?.dataset.que || "");
+  };
 
   async function creaLista(nombre, canciones, donde = {}) {
     try {
@@ -1920,10 +1951,13 @@
     }
     const boton = e.target.closest("[data-en]");
     if (!boton) return;
-    const id = boton.dataset.en, canciones = paraGuardar;
+    const id = boton.dataset.en;
     const nombre = mias.find(l => l.id === id)?.nombre;
     const quitar = "esta" in boton.dataset;
+    const elegidas = paraGuardar;
     cierraMenu();
+    const canciones = quitar ? elegidas : await sinRepes(id, elegidas);
+    if (!canciones) return;
     const d = quitar
       ? await cambiaLista(id, "quitar", { claves: canciones.map(c => c.clave) })
       : await cambiaLista(id, "anadir", { canciones: canciones.map(c => ficha(c)) });

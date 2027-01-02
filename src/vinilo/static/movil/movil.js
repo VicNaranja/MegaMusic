@@ -949,6 +949,7 @@
   }
 
   function guardaEn(c) {
+    const mete = async id => { if (await cambia(id, "anadir", { canciones: [ficha(c)] })) avisa("Guardada"); };
     const ya = escucha.guardado(c);
     abreHoja("Guardar en una lista", c.titulo, (esLargo(c)
       ? opcion("luego", "Para escuchar", { marca: ya ? "✓" : escucha.todos().length, si: ya }) : "") + [artistas, !artistas].map(cual => [cual, dondeGuardar(mias, abc, cual)]).map(([cual, suyas]) =>
@@ -957,7 +958,14 @@
       return opcion(esta ? "saca" : "mete", l.de ? `${l.de} › ${l.nombre}` : l.nombre, { id: l.id, marca: esta ? "✓" : l.canciones.length, si: esta });
     }).join("")).join("") + conNombre("", "Crear"), {
       luego: () => paraLuego(c, ya),
-      mete: async id => { if (await cambia(id, "anadir", { canciones: [ficha(c)] })) avisa("Guardada"); },
+      mete: id => {
+        const lista = mias.find(l => l.id === id), [repe] = lista ? repetidasEn(lista, [c]) : [];
+        if (!repe) return mete(id);
+        const { titulo, artista, duracion: dura } = repe.otra;
+        abreHoja("Esta canción ya la tienes", `En «${lista.nombre}» ya hay una que parece la misma: ` +
+          [titulo, artista, dura && duracion(dura)].filter(Boolean).join(" · "),
+          opcion("si", "Ponerla igualmente") + opcion("no", "No ponerla"), { si: () => mete(id), no: () => {} });
+      },
       saca: async id => { if (await cambia(id, "quitar", { claves: [c.clave] })) avisa("Quitada de la lista"); },
     }, async nombre => { if (await crea(nombre, [c])) avisa(`Guardada en «${nombre}»`); });
   }

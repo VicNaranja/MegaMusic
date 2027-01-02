@@ -473,6 +473,14 @@
 .menu h4 { margin: .5rem .7rem .2rem; font-size: calc(11px * var(--letra)); font-weight: 600; color: var(--tenue); }
 
 /* -- buscar alternativa --------------------------------------------------------- */
+#repes { width: min(30rem, calc(100vw - 2rem)); }
+#repes[open] { display: flex; flex-direction: column; overflow: hidden; }
+#repes-que { margin: 0; padding: .9rem 1.2rem .5rem; color: var(--tenue); }
+#repes-lista { min-height: 0; margin: 0; padding: 0 1.2rem; overflow-y: auto; list-style: none; }
+#repes-lista li { margin: 0; padding: .5rem 0; overflow-wrap: anywhere; }
+#repes-lista li + li { border-top: 1px solid color-mix(in srgb, var(--borde) 50%, transparent); }
+#repes-lista small { display: block; color: var(--tenue); font-size: calc(13px * var(--letra)); }
+#repes-botones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; padding: 1rem 1.2rem; }
 #otras { width: min(40rem, calc(100vw - 2rem)); }
 #otras[open] { display: flex; flex-direction: column; overflow: hidden; }
 #otras-mia { margin: 0; padding: .8rem 1.2rem 0; color: var(--tenue); font-size: calc(13px * var(--letra)); }

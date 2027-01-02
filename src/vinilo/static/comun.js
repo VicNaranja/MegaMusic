@@ -236,6 +236,60 @@ function buscaMias(mias, texto, abc, artistas) {
     : [...(pasa(l.nombre) ? [l] : []),
        ...listasDe(mias, l.id, abc).filter(h => pasa(h.nombre, l.nombre)).map(h => ({ ...h, de: l.nombre }))]);
 }
+// -- la misma cancion, aunque venga de otro sitio ----------------------------------------
+
+// Lo que ponen los titulos de YouTube y no dice que cancion es.
+const RELLENO = new Set(("official oficial video videoclip clip music hd hq 4k uhd lyrics lyric letra audio visualizer " +
+  "remaster remastered remasterizado version original radio edit extended mix mv ft feat featuring con with " +
+  "y and e the el la los las de del a").split(" "));
+// Esto si: un directo o un remix no es la misma.
+const OTRA_VERSION = [/\b(remix|rmx|bootleg|mashup)/, /\b(live|directo|en vivo)\b/, /\bacusti/, /\bacoustic/,
+  /\b(karaoke|instrumental)\b/, /\bcover\b/];
+
+function rasgos(c) {
+  const plano = s => sinTildes(s).replace(/['’`´]/g, "").replace(/[^\p{L}\p{N}()[\]]+/gu, " ");
+  const utiles = s => {
+    const todas = s.replace(/[()[\]]/g, " ").split(" ").filter(Boolean);
+    const buenas = todas.filter(p => !RELLENO.has(p) && !/^(19|20)\d\d$/.test(p));
+    return buenas.length ? buenas : todas;
+  };
+  const titulo = plano(c.titulo), sinParentesis = titulo.replace(/[([].*?[)\]]/g, " ");
+  const artista = utiles(plano(c.artista));
+  const nombre = utiles(sinParentesis.trim() ? sinParentesis : titulo);
+  const propio = nombre.filter(p => !artista.includes(p));
+  return {
+    nombre: propio.length ? propio : nombre, artista, junto: (propio.length ? propio : nombre).join(""),
+    todo: new Set([...utiles(titulo), ...artista]), video_id: c.video_id,
+    version: OTRA_VERSION.map(v => v.test(titulo)).join(),
+  };
+}
+
+function sonIguales(a, b) {
+  if (a.video_id && a.video_id === b.video_id) return true;
+  if (!a.junto || !b.junto || a.version !== b.version) return false;
+  const suena = (x, y) => x.nombre.every(p => y.todo.has(p));
+  // Con el artista y el titulo enteros dentro del otro, lo que sobre es adorno. Salvo que
+  // el titulo sea una palabra, que puede salir en el de otra: «Dile», «Dile que te conocí».
+  const cabe = (x, y) => x.artista.length && x.junto.length > 3 && suena(x, y) && x.artista.every(p => y.todo.has(p)) &&
+    (x.nombre.length > 1 || !x.artista.includes(x.junto) && y.nombre.filter(p => p !== x.junto && !x.artista.includes(p)).length < 2);
+  if (cabe(a, b) || cabe(b, a)) return true;
+  if (a.junto !== b.junto && !(suena(a, b) && suena(b, a))) return false;
+  if (!a.artista.length || !b.artista.length) return true;   // no se sabe de quien es: que decida el usuario
+  const de = (x, y) => x.artista.some(p => y.todo.has(p)) || [...y.todo].join("").includes(x.artista.join(""));
+  return de(a, b) || de(b, a);
+}
+
+/* De las que se van a meter en una lista, las que ya estan en otra version: cada una
+ * con la que hay. Las que estan tal cual no cuentan: esas no entran dos veces. */
+function repetidasEn(lista, canciones) {
+  const claves = new Set(lista.canciones.map(c => c.clave));
+  const hay = lista.canciones.map(c => [c, rasgos(c)]);
+  return canciones.filter(c => !claves.has(c.clave)).flatMap(c => {
+    const suyos = rasgos(c), otra = hay.find(([, r]) => sonIguales(suyos, r));
+    return otra ? [{ c, otra: otra[0] }] : [];
+  });
+}
+
 const pasaCancion = (texto, c) => filtro(texto)(c.titulo, c.artista, c.album);
 
 // -- repintar solo lo que cambia ----------------------------------------------------
