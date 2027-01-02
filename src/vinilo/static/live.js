@@ -21,6 +21,8 @@
   let arrastrando = false;
   let buscandoMix = false;
   let seguir = false;     // al quedarse la cola sin nada, traer relacionadas
+  let aleatorio = false;
+  let enOrden = [];       // en aleatorio, lo que viene tal como estaba sin barajar
   let mix = false;        // enlazar cada cancion con la siguiente, sin silencio
   let alargando = null;   // la promesa de traerlas, para no pedirlas dos veces
 
@@ -267,12 +269,37 @@
   function ponYa(canciones) {
     const buenas = canciones.filter(c => !c.sinVideo).map(nueva);
     if (!buenas.length) return;
-    cola.splice(actual + 1, 0, ...buenas);
+    enOrden.unshift(...buenas);
+    cola.splice(actual + 1, 0, ...aSuAire(buenas));
     suena(actual + 1);
   }
 
   function anade(canciones) {
-    cola.push(...canciones.filter(c => !c.sinVideo).map(nueva));
+    const buenas = canciones.filter(c => !c.sinVideo).map(nueva);
+    enOrden.push(...buenas);
+    cola.push(...aSuAire(buenas));
+    pintaTodo();
+    adelanta();
+  }
+
+  function aSuAire(canciones) {
+    const sale = [...canciones];
+    if (aleatorio) for (let i = sale.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [sale[i], sale[j]] = [sale[j], sale[i]];
+    }
+    return sale;
+  }
+
+  /* Baraja lo que queda por sonar, o lo devuelve a como estaba. Ni la que suena ni
+   * las que ya han sonado se mueven. */
+  function ponAleatorio(si) {
+    const quedan = cola.slice(actual + 1);
+    aleatorio = si;
+    if (si) enOrden = quedan;
+    const faltan = new Set(quedan);
+    const suOrden = enOrden.filter(c => faltan.delete(c));
+    cola = [...cola.slice(0, actual + 1), ...(si ? aSuAire(quedan) : [...suOrden, ...faltan])];
     pintaTodo();
     adelanta();
   }
@@ -746,6 +773,8 @@
     const esteLargo = esLargo(c);
     $("live-prev").disabled = esteLargo ? actual <= 0 : actual < 0;
     $("live-menos").hidden = $("live-mas").hidden = $("live-velocidad").hidden = !esteLargo;
+    $("live-aleatorio").classList.toggle("sin-sitio", esteLargo);
+    $("live-mix").hidden = esteLargo || Boolean(audio.aparato);   // ahi no se mezcla
     $("live-velocidad").textContent = textoVelocidad(velocidad);
     $("live-menos").disabled = $("live-mas").disabled = cargando;
     if (c) mandosDeSistema(esteLargo
@@ -806,6 +835,7 @@
       ultimaCola = Date.now();
       const sobran = Math.max(0, actual - PASADAS);
       manda("/api/live/cola", {
+        orden: aleatorio ? enOrden.map(c => cola.indexOf(c, actual + 1) - sobran).filter(i => i >= 0) : [],
         canciones: cola.slice(sobran).map(c => ficha(c)), actual: actual - sobran, acabada,
         t: acabada ? 0 : audio.cargada && !desdeDonde ? audio.currentTime : desdeDonde,
       }).catch(() => {});   // se pierde la cola al cerrar y nada mas
@@ -817,6 +847,7 @@
     recuperada = true;
     if (!g.canciones?.length || cola.length) return;
     cola = g.canciones.map(nueva);
+    enOrden = (g.orden || []).map(i => cola[i]).filter(Boolean);
     actual = Math.min(g.actual, cola.length - 1);
     acabada = g.acabada;
     // De lo largo sabe mas el punto, que puede venir del movil.
@@ -2092,8 +2123,25 @@
     if (!r?.ok) avisaLive("No he podido recordar ese ajuste", true);
   };
 
-  $("live-mix").onchange = async e => {
-    mix = e.target.checked;
+  function pintaAleatorio() {
+    $("live-aleatorio").setAttribute("aria-pressed", aleatorio);
+    $("live-aleatorio").title = aleatorio ? "Quitar el aleatorio: vuelve el orden de la cola" : "Aleatorio: baraja lo que queda por sonar";
+  }
+  $("live-aleatorio").innerHTML = icono("aleatorio");
+  $("live-aleatorio").onclick = async () => {
+    ponAleatorio(!aleatorio);
+    pintaAleatorio();
+    const r = await guardaAjustes({ aleatorio }).catch(() => null);
+    if (!r?.ok) avisaLive("No he podido recordar ese ajuste", true);
+  };
+
+  function pintaMix() {
+    $("live-mix").setAttribute("aria-pressed", mix);
+    $("live-mix").title = mix ? "Quitar el Mix" : "Mix: cada canción entra mientras se apaga la anterior";
+  }
+  $("live-mix").onclick = async () => {
+    mix = !mix;
+    pintaMix();
     if (!mix) audio.olvida();
     const r = await guardaAjustes({ mix }).catch(() => null);
     if (!r?.ok) avisaLive("No he podido recordar ese ajuste", true);
@@ -2438,7 +2486,7 @@
     .then(d => {
       d.en_musica.forEach(c => enMusica.set(c.clave, { como: "hecho" }));
       escucha.recibe(d.escuchar);
-      abc = d.abc; filas = d.filas; recibe(d); seguir = $("live-seguir").checked = d.seguir; mix = $("live-mix").checked = d.mix; anchos = d.anchos; aplicaAnchos(); ponLetra(d.letra); velocidad = d.velocidad;
+      abc = d.abc; filas = d.filas; recibe(d); seguir = $("live-seguir").checked = d.seguir; mix = d.mix; pintaMix(); aleatorio = d.aleatorio; pintaAleatorio(); anchos = d.anchos; aplicaAnchos(); ponLetra(d.letra); velocidad = d.velocidad;
       verVideo = d.video; pintaCola();
       return fetch("/api/live/cola").then(r => r.ok ? r.json() : {}).then(recupera, () => {});
     })

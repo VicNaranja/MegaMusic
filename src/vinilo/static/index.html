@@ -199,10 +199,6 @@
       <input type="checkbox" role="switch" id="live-seguir">
       <span>Seguir con relacionadas</span>
     </label>
-    <label class="seguir" title="Cada canción entra mientras se apaga la anterior, en los 2 últimos segundos. Solo cuando suena en este Mac">
-      <input type="checkbox" role="switch" id="live-mix">
-      <span>Mix</span>
-    </label>
     <div class="rueda" id="live-cola"></div>
   </section>
 
@@ -226,11 +222,13 @@
     </div>
     <div class="mandos">
       <div class="botones">
+        <button class="redondo salto" id="live-aleatorio" aria-pressed="false" aria-label="Aleatorio"></button>
         <button class="redondo" id="live-prev" title="Anterior" aria-label="Anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zM9.5 12l8.5 6V6z"/></svg></button>
         <button class="redondo salto" id="live-menos" title="15 segundos atrás" aria-label="15 segundos atrás" hidden>−15</button>
         <button class="redondo grande" id="live-play"></button>
         <button class="redondo salto" id="live-mas" title="30 segundos adelante" aria-label="30 segundos adelante" hidden>+30</button>
         <button class="redondo" id="live-next" title="Siguiente" aria-label="Siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6zM16 6h2v12h-2z"/></svg></button>
+        <button class="redondo salto" id="live-mix" aria-pressed="false">Mix</button>
         <button class="redondo salto" id="live-velocidad" title="Velocidad: pulsa para cambiarla" hidden></button>
       </div>
       <div class="avance">

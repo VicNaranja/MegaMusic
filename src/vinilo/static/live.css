@@ -338,7 +338,10 @@
 .botones .salto[hidden] { display: none; }
 /* Fuera de la fila, para que el de reproducir siga en el centro. */
 .botones { position: relative; }
-#live-velocidad { position: absolute; left: calc(100% + .5rem); width: auto; min-width: 42px; padding: 0 .5rem; border: 1px solid var(--borde); border-radius: 999px; height: 26px; }
+#live-velocidad, #live-mix { position: absolute; left: calc(100% + .5rem); width: auto; min-width: 42px; padding: 0 .5rem; border: 1px solid var(--borde); border-radius: 999px; height: 26px; }
+#live-aleatorio { position: absolute; right: calc(100% + .5rem); }
+#live-mix, #live-aleatorio { color: var(--tenue); }
+:is(#live-mix, #live-aleatorio)[aria-pressed=true] { color: var(--acento); border-color: var(--acento); }
 .botones .grande { width: 42px; height: 42px; background: var(--acento); color: #fff; }
 .botones .grande:hover:not(:disabled) { background: color-mix(in srgb, var(--acento) 85%, #fff); color: #fff; }
 .botones .grande svg { width: 22px; height: 22px; }
@@ -637,7 +640,8 @@
   .abierto .botones .redondo svg { width: 28px; height: 28px; }
   .abierto .botones .grande { width: 64px; height: 64px; }
   .abierto .botones .grande svg { width: 32px; height: 32px; }
-  .abierto #live-velocidad { width: auto; height: 28px; }
+  .abierto #live-aleatorio.sin-sitio { display: none; }   /* estan los de saltar segundos */
+  .abierto :is(#live-velocidad, #live-mix) { width: auto; height: 28px; }
   .abierto .volumen input { max-width: none; }
 
   /* Con el video llenando la app, los mandos abajo y sin pestanas. */
