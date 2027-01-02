@@ -23,7 +23,7 @@ La app se abre en Live, un reproductor a tres columnas (o a una, como en el móv
 
 - **Buscar** canciones, discos, listas o vídeos de YouTube, y también por **género, época o ambiente** («flamenco», «años 80», «para correr»): junta las listas públicas de ese tema y pone primero las canciones en las que coinciden.
 - **La cola sigue ahí** al cerrar y volver a abrir la app, parada y por donde ibas.
-- **Ver el vídeo** de lo que suena. En el Mac sale en la cola, debajo de su nombre, y con doble clic llena la app; en el iPhone ocupa el sitio de la carátula y llena la pantalla de pie (recortado) o tumbado (entero). La imagen va aparte y muda: abrirla o cerrarla no corta el sonido.
+- **Ver el vídeo** de lo que suena. En el Mac sale en la cola, debajo de su nombre, y con doble clic llena la app; en el iPhone ocupa el sitio de la carátula y llena la pantalla de pie (recortado) o tumbado (entero). La imagen va aparte y muda: abrirla o cerrarla no corta el sonido. En el iPhone y en la ventana estrecha, si se deja llena, las siguientes se abren ya así.
 - **Enviar a la tele**: el botón de al lado del volumen busca los Chromecast de casa. Al elegir uno, el Mac se calla y la tele sigue por donde iba, con el vídeo si lo hay (o la carátula, si no). La cola, la pausa, los saltos, la velocidad y el volumen se manejan desde la app. En el mismo menú se elige la calidad del vídeo: 480p, 720p o 1080p; si un vídeo no llega o la tele no puede con él, baja sola. Al elegir *Este Mac*, el sonido vuelve por el mismo sitio. MegaMusic tiene que seguir abierta, aunque sea escondida.
 - **Radios** de YouTube y de Deezer a partir de una canción o un artista. La de Deezer mezcla más artistas; la de YouTube repite más el mismo.
 - **Más recientes:** los vídeos de YouTube, del más nuevo al más viejo. Cada uno enseña cuándo se subió.
@@ -38,7 +38,7 @@ La app se abre en Live, un reproductor a tres columnas (o a una, como en el móv
 - **Tu disco, de respaldo**: las canciones que vinieron de la app Música recuerdan dónde está su archivo. Si YouTube falla o han quitado el vídeo, suena el tuyo, y las que no están en YouTube suenan siempre de ahí, sin vídeo y con su carátula («de tu disco»). Con ↻ también puedes elegir la tuya aunque haya vídeo. Hace falta tener conectado el disco de la música.
 - **Añadir a Música** una canción (♪) o una lista entera: descarga el MP3 con sus tags y lo importa, todo de un clic. Las que ya has mandado quedan marcadas y avisa si vas a repetir.
 - **Relacionadas**: canciones parecidas a la que suena, según el mix de YouTube. Con *Seguir con relacionadas* la cola no se acaba nunca.
-- **Aleatorio**: baraja lo que queda por sonar sin cortar la canción puesta, y también las listas que se pongan después. Al quitarlo, la cola vuelve a su orden.
+- **Aleatorio** (también en el móvil): baraja lo que queda por sonar sin cortar la canción puesta, y también las listas que se pongan después. Al quitarlo, la cola vuelve a su orden.
 - **Mix**: con el botón de los dos círculos, en los mandos, cada canción entra mientras se apaga la anterior, en los 2 últimos segundos. Solo cuando suena en el Mac; los podcasts y los vídeos largos no se mezclan.
 - El ancho de las columnas se cambia arrastrando los separadores, y el tamaño de la letra con Control (o Cmd) y `+`, `-` o `0`.
 
