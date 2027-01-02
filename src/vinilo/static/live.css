@@ -165,6 +165,8 @@
 #live-cola .redondo { width: 26px; height: 26px; margin-right: .5rem; font-size: calc(13px * var(--letra)); }
 #live-cola .pasada { opacity: .55; }
 #live-cola .pasada:hover { opacity: 1; }
+/* La duracion ya esta abajo, y aqui hace falta el sitio para el nombre. */
+#live-cola .suena-ahora .dur { display: none; }
 #live-cola .suena-ahora { background: color-mix(in srgb, var(--acento) 12%, transparent); }
 #live-cola .venidera .pulsa { padding-left: .2rem; }
 .asa {
@@ -310,3 +312,40 @@
 .conectar .enlace { padding: 0; font: inherit; color: var(--acento); background: none; border: 0; cursor: pointer; text-decoration: underline; }
 .movil-dado { display: flex; align-items: center; gap: .8rem; padding: .5rem 0; }
 #conectar-cuerpo .apagar { margin: 1.1rem 0 0; padding-top: 1rem; border-top: 1px solid var(--borde); }
+
+/* -- el video de lo que suena -------------------------------------------------- */
+.imagen {
+  position: relative; margin: .3rem 1rem .8rem; aspect-ratio: 16 / 9; cursor: pointer;
+  background: #000; border-radius: 8px; overflow: hidden;
+}
+.live > .imagen { display: none; }   /* sin colgar aun de la cola */
+.imagen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+.imagen video.a-la-vista { opacity: 1; }
+.imagen.cargando::after {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 24px; height: 24px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.3); border-top-color: #fff; animation: gira .8s linear infinite;
+}
+.imagen p { display: none; }
+.imagen.sin-imagen p {
+  position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 1rem;
+  text-align: center; font-size: calc(13px * var(--letra)); color: var(--tenue);
+}
+.imagen .sobre { position: absolute; top: .4rem; right: .4rem; display: flex; gap: .3rem; opacity: 0; transition: opacity .15s; }
+.imagen:hover .sobre, .imagen:focus-within .sobre, .cine:not(.quieto) .sobre { opacity: 1; }
+#live-cola .imagen .redondo { margin: 0; width: 30px; height: 30px; color: #fff; background: rgba(0,0,0,.6); }
+#live-cola .imagen .redondo:hover { background: var(--acento); }
+.imagen .redondo svg { width: 20px; height: 20px; }
+#live-cola [data-video][aria-pressed=true] { color: var(--acento); }
+
+/* Llenando la app: solo queda el video, y los mandos mientras se mueva el raton. */
+.cine > aside, .cine > main, .cine > section, .cine > .tirador { visibility: hidden; }
+.cine > section {
+  position: fixed; inset: 0; z-index: 3; border: 0; border-radius: 0; background: #000;
+  -webkit-backdrop-filter: none; backdrop-filter: none;   /* con el, lo de dentro no podria salir de la columna */
+}
+.cine .imagen { visibility: visible; position: fixed; inset: 0; margin: 0; border-radius: 0; aspect-ratio: auto; cursor: default; }
+.cine .imagen .sobre { top: 1rem; right: 1rem; }
+.cine #live-cola .imagen .redondo { width: 38px; height: 38px; }
+.cine > .reproductor { z-index: 4; transition: opacity .2s; }
+.cine.quieto > .reproductor { opacity: 0; pointer-events: none; }
+.cine.quieto, .cine.quieto .imagen { cursor: none; }

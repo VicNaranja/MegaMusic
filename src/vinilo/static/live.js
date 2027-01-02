@@ -390,6 +390,7 @@
     $("live-vaciar").hidden = !cola.length;
     if (!cola.length) {
       $("live-cola").innerHTML = `<div class="vacio">Lo que pulses sonará aquí, con lo anterior y lo siguiente.</div>`;
+      pintaImagen();
       return;
     }
     const trozo = (titulo, clase, desde, hasta) => {
@@ -399,6 +400,9 @@
           <div class="tema-live ${clase}" data-id="${c.id}">
             ${clase === "venidera" ? asa(c) : ""}
             ${fila(c, { numero: desde + k, ahora: clase === "suena-ahora" })}
+            ${clase === "suena-ahora" && tieneImagen(c) ? `
+              <button class="redondo" data-video aria-pressed="${verVideo}" title="${verVideo ? "Cerrar el vídeo" : "Ver el vídeo"}"
+                      aria-label="${verVideo ? "Cerrar el vídeo" : "Ver el vídeo"}">${icono("video")}</button>` : ""}
             <button class="redondo" data-quita="${c.id}" title="Quitar de la cola"
                     aria-label="Quitar «${escapa(c.titulo)}» de la cola">✕</button>
           </div>`).join("") + `</div>`;
@@ -409,7 +413,57 @@
       trozo("Ha sonado", "pasada", 0, acabada ? actual + 1 : corte) +
       (hayActual ? trozo(cola[actual].error ? "No ha sonado" : "Sonando", "suena-ahora", actual, actual + 1) : "") +
       trozo("A continuación", "venidera", actual + 1, cola.length);
+    pintaImagen();
     pintaPuntos(escucha.de);
+  }
+
+  // -- el video de lo que suena, debajo de su nombre -----------------------------
+
+  let verVideo = false;
+  let cine = false;       // llenando la app
+  const caja = $("live-imagen");
+  const ponImagen = sigueImagen(audio, caja);
+  const tieneImagen = c => porPartes && !c.audio && !c.error;
+
+  /* La cola se repinta entera, asi que la caja se vuelve a colgar de su fila. En
+   * el mismo instante: si no, el video se pararia. */
+  function pintaImagen() {
+    const c = cola[actual];
+    const fila = verVideo && !acabada && c && tieneImagen(c) && !$("live").hidden
+      && $("live-cola").querySelector(".tema-live.suena-ahora");
+    if (fila) fila.after(caja); else caja.remove();
+    if (!fila && cine) ponCine(false);
+    // Mientras carga el sonido no hay a que ir a la par.
+    ponImagen(fila && !cargando && c.video_id ? c.video_id : "", cine ? 720 : 480);
+    if (fila && cargando) caja.classList.add("cargando");
+  }
+
+  function ponVideo(si) {
+    verVideo = si;
+    if (!si) ponCine(false);
+    pintaCola();
+    guardaAjustes({ video: si }).catch(() => {});
+  }
+
+  let relojQuieto = 0;
+  function despierta() {
+    clearTimeout(relojQuieto);
+    $("live").classList.remove("quieto");
+    if (cine) relojQuieto = setTimeout(() => $("live").classList.toggle("quieto", cine && !audio.paused), 2500);
+  }
+
+  function ponCine(si) {
+    if (cine === si) return;
+    cine = si;
+    $("live").classList.toggle("cine", si);
+    $("live-amplia").innerHTML = icono(si ? "reduce" : "amplia");
+    $("live-amplia").title = si ? "Volver a la cola (Esc)" : "Ver en grande";
+    $("live-amplia").setAttribute("aria-label", si ? "Volver a la cola" : "Ver en grande");
+    if (!$("live-menu").hidden) cierraMenu();
+    document.activeElement?.blur();   // para que el espacio pause y no pulse un boton
+    despierta();
+    pintaImagen();
+    if (!si) enfocaActual();
   }
 
   function enfocaActual() {
@@ -785,6 +839,7 @@
   // -- la cola: pulsar, quitar y reordenar -------------------------------------------
 
   $("live-cola").onclick = e => {
+    if (e.target.closest("[data-video]")) return ponVideo(!verVideo);
     const fuera = e.target.closest("[data-quita]");
     if (fuera) return quita(Number(fuera.dataset.quita));
     const pulsada = e.target.closest("[data-suena]");
@@ -1232,6 +1287,27 @@
     if (!r?.ok) avisaLive("No he podido recordar ese ajuste", true);
   };
 
+  // -- el video ------------------------------------------------------------------------
+
+  $("live-amplia").innerHTML = icono("amplia");
+  $("live-amplia").title = "Ver en grande";
+  $("live-amplia").setAttribute("aria-label", "Ver en grande");
+  $("live-amplia").onclick = () => ponCine(!cine);
+  $("live-sin-video").onclick = () => ponVideo(false);
+  // En pequeno, pulsarlo lo agranda; en grande, lo para y lo sigue, como en cualquier otro.
+  caja.onclick = e => { if (!e.target.closest("button")) cine ? alterna() : ponCine(true); };
+  ["pointermove", "pointerdown", "keydown"].forEach(e => document.addEventListener(e, () => { if (cine) despierta(); }));
+  audio.addEventListener("pause", despierta);
+  audio.addEventListener("play", despierta);
+  document.addEventListener("keydown", e => {
+    if (!cine || !$("live-menu").hidden || document.querySelector("dialog[open]")) return;
+    if (e.key !== "Escape" && e.key !== "Backspace") return;
+    if (e.target.closest("input:not([type=range])")) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();   // que el retroceso no mueva lo que hay detras
+    ponCine(false);
+  }, true);
+
   // -- los mandos -----------------------------------------------------------------------
 
   $("live-play").onclick = alterna;
@@ -1296,6 +1372,7 @@
 
   // Nunca dos cosas a la vez: el MP3 de la cola de descargas calla a Live y al reves.
   document.addEventListener("play", e => {
+    if (caja.contains(e.target)) return;   // el video va mudo, a la par del audio
     document.querySelectorAll("audio").forEach(a => { if (a !== e.target) a.pause(); });
   }, true);
 
@@ -1397,6 +1474,7 @@
     // descargas, que recarga la pagina: sin ella acabaria aqui.
     history.replaceState(null, "", enLive ? location.pathname : DESCARGAS);
     if (enLive) { aplicaAnchos(); $("live-texto").focus(); }
+    pintaImagen();   // en las descargas no se ve: que no siga bajando
   }
   $("abrir-live").onclick = () => cambia(true);
   $("cerrar-live").onclick = () => cambia(false);
@@ -1416,6 +1494,7 @@
       d.en_musica.forEach(c => enMusica.set(c.clave, { como: "hecho" }));
       escucha.recibe(d.escuchar);
       recibe(d); seguir = $("live-seguir").checked = d.seguir; anchos = d.anchos; aplicaAnchos(); ponLetra(d.letra); velocidad = d.velocidad;
+      verVideo = d.video; pintaCola();
     })
     .catch(() => avisaLive("No he podido leer tus listas", true));
   miraSiguiendo();

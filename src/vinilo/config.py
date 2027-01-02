@@ -177,7 +177,7 @@ def save_settings(cambios: dict) -> dict:
                   "spotify_client_id", "spotify_client_secret"):
         if clave in cambios:
             datos[clave] = str(cambios[clave])
-    for clave in ("seguir", "movil"):
+    for clave in ("seguir", "movil", "video"):
         if clave in cambios:
             datos[clave] = bool(cambios[clave])
     if "letra" in cambios:

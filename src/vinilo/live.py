@@ -43,6 +43,11 @@ OPCIONES = {
 }
 
 
+# La imagen, aparte y muda: la primera para verla en pequeno, la segunda para
+# llenar la app. H.264 porque es lo que WebKit entiende en todos los aparatos.
+ALTURAS = (480, 720)
+
+
 class NoSuena(RuntimeError):
     """Ese video no se puede reproducir, con un motivo que se puede ensenar."""
 
@@ -74,7 +79,9 @@ class _PorClave:
             return self._cerrojos.setdefault(clave, threading.Lock())
 
 
-_fuentes: dict[str, Fuente] = {}
+# De cada video, lo que se le saco a YouTube: 0 es el audio y el resto, la imagen
+# de esa altura. Va junto porque sale todo de la misma consulta.
+_fuentes: dict[str, dict[int, Fuente]] = {}
 _cerrojo_fuente = _PorClave()
 _hallados: dict[tuple, dict] = {}
 _cerrojo_hallado = _PorClave()
@@ -88,8 +95,26 @@ def _caducidad(url: str) -> float:
         return time.time() + VIDA_SIN_FECHA
 
 
-def fuente(video_id: str, descarta: str = "") -> Fuente:
-    """De donde sale el audio de ese video. Recuerda la respuesta mientras valga.
+def _imagenes(info: dict) -> dict[int, Fuente]:
+    """La mejor imagen que no pase de cada altura."""
+    sirven = [f for f in info.get("formats") or []
+              if (f.get("vcodec") or "").startswith("avc1") and f.get("acodec") == "none"
+              and f.get("protocol") == "https" and f.get("url") and f.get("height")]
+    imagenes = {}
+    for altura in ALTURAS:
+        caben = [f for f in sirven if f["height"] <= altura]
+        if caben:
+            f = max(caben, key=lambda f: (f["height"], f.get("tbr") or 0))
+            imagenes[altura] = Fuente(
+                url=f["url"], cabeceras=dict(f.get("http_headers") or {}), tipo="video/mp4",
+                duracion=info.get("duration"), caduca=_caducidad(f["url"]))
+    return imagenes
+
+
+def fuente(video_id: str, descarta: str = "", altura: int = 0) -> Fuente:
+    """De donde sale el audio de ese video, o su imagen si se pide una altura.
+
+    Recuerda la respuesta mientras valga.
 
     `descarta` es una URL que acaba de fallar: si es la que hay guardada, se
     pide otra; si ya la ha renovado otra peticion, se aprovecha la nueva.
@@ -97,9 +122,12 @@ def fuente(video_id: str, descarta: str = "") -> Fuente:
     if not ID_VALIDO.fullmatch(video_id or ""):
         raise NoSuena("Ese vídeo no existe")
     with _cerrojo_fuente(video_id):
-        guardada = _fuentes.get(video_id)
+        guardadas = _fuentes.get(video_id) or {}
+        guardada = guardadas.get(altura)
         if guardada and guardada.url != descarta and guardada.caduca > time.time():
             return guardada
+        if altura and not guardada and guardadas and guardadas[0].caduca > time.time():
+            raise NoSuena("Ese vídeo no trae imagen")
         try:
             with YoutubeDL(OPCIONES) as ydl:
                 info = ydl.extract_info(
@@ -115,8 +143,10 @@ def fuente(video_id: str, descarta: str = "") -> Fuente:
             duracion=info.get("duration"),
             caduca=_caducidad(info["url"]),
         )
-        _fuentes[video_id] = nueva
-        return nueva
+        nuevas = _fuentes[video_id] = {0: nueva, **_imagenes(info)}
+        if altura not in nuevas:
+            raise NoSuena("Ese vídeo no trae imagen")
+        return nuevas[altura]
 
 
 def _motivo(error: Exception) -> str:
@@ -232,9 +262,10 @@ def _pide(origen: Fuente, desde: int, hasta: int) -> tuple[bytes, int]:
 ESPERAS = (0, 1, 2.5)
 
 
-def _trozo(video_id: str, desde: int, hasta: int, esperas=ESPERAS) -> tuple[bytes, int]:
+def _trozo(video_id: str, desde: int, hasta: int, esperas=ESPERAS,
+           altura: int = 0) -> tuple[bytes, int]:
     """Como `_pide`, pero insistiendo con una URL nueva si YouTube la rechaza."""
-    origen = fuente(video_id)
+    origen = fuente(video_id, altura=altura)
     for espera in esperas:
         try:
             return _pide(origen, desde, hasta)
@@ -244,7 +275,7 @@ def _trozo(video_id: str, desde: int, hasta: int, esperas=ESPERAS) -> tuple[byte
         except (OSError, ValueError):
             pass
         time.sleep(espera)
-        origen = fuente(video_id, descarta=origen.url)
+        origen = fuente(video_id, descarta=origen.url, altura=altura)
     return _pide(origen, desde, hasta)
 
 
@@ -286,26 +317,26 @@ def _partes(principio: bytes, total: int) -> tuple[int, list[tuple[int, int, flo
     return (i, partes) if posicion == total else None
 
 
-def indice(video_id: str) -> str | None:
-    """El audio como lista HLS, para que lo largo empiece a sonar enseguida.
+def indice(video_id: str, altura: int = 0) -> str | None:
+    """El audio (o la imagen) como lista HLS, para que lo largo empiece a sonar enseguida.
 
     Con el fichero a secas, WebKit lo lee entero antes de sonar, porque es como
     averigua lo que dura: medio minuto en un video de tres horas. Aqui la lista
     ya dice que hay en cada sitio, y solo pide lo que va a sonar.
     """
-    principio, total = _trozo(video_id, 0, PRINCIPIO - 1, esperas=ESPERAS[:2])
-    if fuente(video_id).tipo != "audio/mp4":
+    principio, total = _trozo(video_id, 0, PRINCIPIO - 1, esperas=ESPERAS[:2], altura=altura)
+    if not fuente(video_id, altura=altura).tipo.endswith("/mp4"):
         return None
     hay = _partes(principio, total)
     if not hay:
         return None
     cabecera, partes = hay
-    audio = f"../audio/{video_id}"
+    trozos = video_id if altura else f"../audio/{video_id}"
     lineas = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-PLAYLIST-TYPE:VOD",
               f"#EXT-X-TARGETDURATION:{math.ceil(max(dura for *_, dura in partes))}",
-              f'#EXT-X-MAP:URI="{audio}",BYTERANGE="{cabecera}@0"']
+              f'#EXT-X-MAP:URI="{trozos}",BYTERANGE="{cabecera}@0"']
     for posicion, tamano, dura in partes:
-        lineas += [f"#EXTINF:{dura:.5f},", f"#EXT-X-BYTERANGE:{tamano}@{posicion}", audio]
+        lineas += [f"#EXTINF:{dura:.5f},", f"#EXT-X-BYTERANGE:{tamano}@{posicion}", trozos]
     return "\n".join([*lineas, "#EXT-X-ENDLIST", ""])
 
 
@@ -325,7 +356,8 @@ def lee_rango(cabecera: str | None) -> tuple[int, int | None]:
     return desde, hasta
 
 
-def abre(video_id: str, desde: int, hasta: int | None) -> tuple[Iterator[bytes], int, int, str]:
+def abre(video_id: str, desde: int, hasta: int | None,
+         altura: int = 0) -> tuple[Iterator[bytes], int, int, str]:
     """Devuelve (trozos, ultimo byte, total, tipo) para responder a un rango.
 
     El primer trozo se pide ya, antes de contestar: si el video no suena, hay
@@ -334,17 +366,17 @@ def abre(video_id: str, desde: int, hasta: int | None) -> tuple[Iterator[bytes],
     limite = desde + TROZO - 1
     # Al empezar no hay nada adelantado: mejor decir pronto que no suena.
     primero, total = _trozo(video_id, desde, limite if hasta is None else min(hasta, limite),
-                            esperas=ESPERAS[:2])
+                            esperas=ESPERAS[:2], altura=altura)
     fin = total - 1 if hasta is None else min(hasta, total - 1)
 
     def trozos() -> Iterator[bytes]:
         yield primero
         siguiente = desde + len(primero)
         while siguiente <= fin:
-            datos, _ = _trozo(video_id, siguiente, min(fin, siguiente + TROZO - 1))
+            datos, _ = _trozo(video_id, siguiente, min(fin, siguiente + TROZO - 1), altura=altura)
             if not datos:
                 return
             yield datos
             siguiente += len(datos)
 
-    return trozos(), fin, total, fuente(video_id).tipo
+    return trozos(), fin, total, fuente(video_id, altura=altura).tipo

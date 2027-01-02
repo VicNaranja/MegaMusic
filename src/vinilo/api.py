@@ -150,6 +150,7 @@ class SettingsRequest(BaseModel):
     anchos: dict[str, float] | None = None
     letra: float | None = None  # 1 es el tamano normal
     velocidad: float | None = None  # solo la de los videos largos
+    video: bool | None = None  # ver en la cola el video de lo que suena
 
 
 class MoveRequest(BaseModel):
@@ -753,6 +754,27 @@ def _youtube_contesta():
         raise HTTPException(502, f"Se ha cortado la conexión con YouTube: {error}")
 
 
+async def _lista(video_id: str, altura: int = 0) -> Response:
+    with _youtube_contesta():
+        lista = await asyncio.to_thread(live.indice, video_id, altura)
+    if not lista:
+        raise HTTPException(404, "Ese vídeo no viene por partes")
+    return Response(lista, media_type="application/vnd.apple.mpegurl",
+                    headers={"Cache-Control": "no-store"})
+
+
+async def _trozos(video_id: str, request: Request, altura: int = 0) -> Response:
+    desde, hasta = live.lee_rango(request.headers.get("range"))
+    with _youtube_contesta():
+        trozos, fin, total, tipo = await asyncio.to_thread(live.abre, video_id, desde, hasta, altura)
+    return StreamingResponse(trozos, status_code=206, media_type=tipo, headers={
+        "Accept-Ranges": "bytes",
+        "Content-Range": f"bytes {desde}-{fin}/{total}",
+        "Content-Length": str(fin - desde + 1),
+        "Cache-Control": "no-store",
+    })
+
+
 @app.get("/api/live/indice/{video_id}.m3u8")
 async def indice_live(video_id: str) -> Response:
     """Lo largo, por partes. Si ese video no trae indice, se dice.
@@ -760,26 +782,30 @@ async def indice_live(video_id: str) -> Response:
     Redirigir a su audio no vale: WebKit lo sigue tratando como una lista y se
     queda sin duracion y sin saltos. Lo pide a secas el reproductor.
     """
-    with _youtube_contesta():
-        lista = await asyncio.to_thread(live.indice, video_id)
-    if not lista:
-        raise HTTPException(404, "Ese vídeo no viene por partes")
-    return Response(lista, media_type="application/vnd.apple.mpegurl",
-                    headers={"Cache-Control": "no-store"})
+    return await _lista(video_id)
 
 
 @app.get("/api/live/audio/{video_id}")
 async def audio_live(video_id: str, request: Request) -> Response:
     """Pasa el audio de YouTube al reproductor segun lo va pidiendo."""
-    desde, hasta = live.lee_rango(request.headers.get("range"))
-    with _youtube_contesta():
-        trozos, fin, total, tipo = await asyncio.to_thread(live.abre, video_id, desde, hasta)
-    return StreamingResponse(trozos, status_code=206, media_type=tipo, headers={
-        "Accept-Ranges": "bytes",
-        "Content-Range": f"bytes {desde}-{fin}/{total}",
-        "Content-Length": str(fin - desde + 1),
-        "Cache-Control": "no-store",
-    })
+    return await _trozos(video_id, request)
+
+
+def _altura(altura: int) -> int:
+    if altura not in live.ALTURAS:
+        raise HTTPException(404, "No hay imagen de ese tamaño")
+    return altura
+
+
+@app.get("/api/live/imagen/{altura}/{video_id}.m3u8")
+async def indice_imagen(altura: int, video_id: str) -> Response:
+    """La imagen del video, sin sonido: la app la pone a la par del audio."""
+    return await _lista(video_id, _altura(altura))
+
+
+@app.get("/api/live/imagen/{altura}/{video_id}")
+async def imagen_live(altura: int, video_id: str, request: Request) -> Response:
+    return await _trozos(video_id, request, _altura(altura))
 
 
 def _con_listas(hace, *datos) -> dict:
@@ -809,7 +835,7 @@ async def lee_listas() -> dict:
     ajustes = config.load_settings()
     return {"listas": mis_listas.todas(), "seguir": ajustes.get("seguir") is True,
             "anchos": ajustes.get("anchos") or {}, "letra": ajustes.get("letra") or 1,
-            "velocidad": ajustes.get("velocidad") or 1,
+            "velocidad": ajustes.get("velocidad") or 1, "video": ajustes.get("video") is True,
             "en_musica": mis_listas.en_musica(), "escuchar": escuchar.todo()}
 
 

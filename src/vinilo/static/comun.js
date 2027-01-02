@@ -34,6 +34,9 @@ const ICONOS = {
   guarda: "M14 10H3v2h11zM14 6H3v2h11zM18 14v-4h-2v4h-4v2h4v4h2v-4h4v-2zM3 16h7v-2H3z",
   escucha: "M12 3a9 9 0 0 0-9 9v7a2 2 0 0 0 2 2h4v-8H5v-1a7 7 0 0 1 14 0v1h-4v8h4a2 2 0 0 0 2-2v-7a9 9 0 0 0-9-9z",
   sigue: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zM18 16v-5a6 6 0 0 0-4.5-5.8v-.7a1.5 1.5 0 0 0-3 0v.7A6 6 0 0 0 6 11v5l-2 2v1h16v-1z",
+  video: "M21 3H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5v2h8v-2h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 14H3V5h18z",
+  amplia: "M7 14H5v5h5v-2H7zM5 10h2V7h3V5H5zM17 17h-3v2h5v-5h-2zM14 5v2h3v3h2V5z",
+  reduce: "M5 16h3v3h2v-5H5zM8 8H5v2h5V5H8zM14 19h2v-3h3v-2h-5zM16 8V5h-2v5h5V8z",
   musica: "M12 3v10.55A4 4 0 1 0 14 17V7h4V3z",
 };
 const icono = nombre => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONOS[nombre]}"/></svg>`;
@@ -188,6 +191,85 @@ const vaPorPartes = c => porPartes && !c.audio && Boolean(c.video_id) && !c.ente
   && (c.segundos || c.duracion || 0) > POR_PARTES;
 const audioDe = c => vaPorPartes(c)
   ? `api/live/indice/${c.video_id}.m3u8` : `api/live/audio/${c.video_id}`;
+
+/* El video de lo que suena, mudo y siguiendo al audio: abrirlo, cerrarlo o que
+ * falle no toca el sonido. Va en `caja`, que dice como esta con las clases
+ * `cargando` y `sin-imagen`. */
+function sigueImagen(audio, caja) {
+  const MARGEN = .04;      // de aqui para abajo no se nota
+  const LEJOS = 1;         // a partir de aqui no compensa acelerar: se salta
+  let puesto = "", videos = [], reloj = 0;
+
+  const tira = v => { v.onerror = null; v.pause(); v.removeAttribute("src"); v.load(); v.remove(); };
+
+  function crea(direccion) {
+    const v = document.createElement("video");
+    v.muted = v.playsInline = true;
+    v.preload = "auto";
+    v.saltoHasta = 0;
+    v.onloadedmetadata = () => { if (audio.currentTime > .5) salta(v, .3); };
+    v.onerror = () => {
+      videos = videos.filter(otro => otro !== v);
+      tira(v);
+      if (videos.length) return;       // falla la de mas calidad: sigue la que habia
+      // Un corte a mitad se intenta una vez; si no llego a verse, no hay imagen.
+      if (v.vista && !v.repetido) { crea(direccion).repetido = true; caja.classList.add("cargando"); return; }
+      caja.classList.remove("cargando");
+      caja.classList.add("sin-imagen");
+    };
+    v.src = direccion;
+    caja.prepend(v);
+    videos.push(v);
+    return v;
+  }
+
+  function salta(v, adelanto) {
+    v.saltoHasta = performance.now() + 1500;
+    v.currentTime = Math.min(audio.currentTime + adelanto * audio.playbackRate, v.duration - .1);
+  }
+
+  function ajusta(v) {
+    if (!v.duration || v.seeking) return;
+    const va = v.currentTime - Math.min(audio.currentTime, v.duration - .1);
+    if (audio.paused) {
+      if (!v.paused) v.pause();
+      if (Math.abs(va) > .15 && performance.now() > v.saltoHasta) salta(v, 0);
+    } else if (audio.currentTime < v.duration - .2) {
+      if (v.paused) v.play().catch(() => {});
+      if (v.readyState < 3 || audio.seeking) return;
+      if (Math.abs(va) > LEJOS) { if (performance.now() > v.saltoHasta) salta(v, .3); return; }
+      v.playbackRate = audio.playbackRate * (Math.abs(va) < MARGEN ? 1 : 1 - Math.max(-.25, Math.min(.25, va)));
+    }
+    // La nueva no se ensena hasta que va a la par, y entonces se quita la de antes.
+    if (v.readyState >= 2 && Math.abs(va) < .5 && !v.vista && v === videos.at(-1)) {
+      v.vista = true;
+      v.classList.add("a-la-vista");
+      caja.classList.remove("cargando");
+      videos.slice(0, -1).forEach(tira);
+      videos = [v];
+    }
+  }
+  const ajustaTodos = () => videos.slice().forEach(ajusta);
+  ["play", "pause", "seeked", "ratechange"].forEach(e => audio.addEventListener(e, ajustaTodos));
+
+  /* `base` es de que video; la misma con otra calidad cambia sin fundir a negro. */
+  return (base, calidad) => {
+    const quiero = base && `${base}/${calidad}`;
+    if (quiero === puesto) return;
+    const mismo = base && puesto.startsWith(`${base}/`);
+    puesto = quiero;
+    // Con dos cambios de calidad seguidos solo interesa la que se ve y la ultima.
+    const sobran = mismo ? videos.filter(v => !v.vista) : videos;
+    sobran.forEach(tira);
+    videos = videos.filter(v => !sobran.includes(v));
+    clearInterval(reloj);
+    caja.classList.remove("sin-imagen");
+    caja.classList.toggle("cargando", Boolean(base) && !videos.length);
+    if (!base) return;
+    crea(`api/live/imagen/${calidad}/${base}.m3u8`);
+    reloj = setInterval(ajustaTodos, 250);
+  };
+}
 
 const cuantosQuedan = n => n ? `${n} ${n === 1 ? "pendiente" : "pendientes"}` : "Podcasts y vídeos largos";
 const NADA_QUE_ESCUCHAR = "Guarda aquí podcasts y vídeos largos para oírlos luego: la opción sale al guardar cualquiera de ellos.";
