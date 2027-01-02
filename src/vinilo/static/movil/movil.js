@@ -373,7 +373,17 @@
     ${v.desde !== undefined ? `<button class="mando" data-atras aria-label="Volver"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4-4.6-4.6z"/></svg></button>` : ""}
     <h2>${escapa(v.titulo)}</h2>${extra}</header>`;
 
+  /* Lo mismo repintado se queda a la misma altura: WebKit, al rehacer las filas, lo
+   * sube arriba del todo. */
+  const alPintar = {};
   function pintaVista(cual) {
+    const caja = $(`ver-${cual}`), alto = caja.scrollTop, v = vistas[cual], que = v?.lista || v?.carpeta || v?.titulo;
+    rehazVista(cual);
+    caja.scrollTop = que === alPintar[cual] ? alto : 0;
+    alPintar[cual] = que;
+  }
+
+  function rehazVista(cual) {
     const caja = $(`ver-${cual}`), v = vistas[cual];
     if (!v) {
       caja.innerHTML = cual === "mias" ? portadaMias()
@@ -754,9 +764,7 @@
       v.hasta = d.hasta;
     } catch (error) { avisa(error.message, true); }
     if (vistas[cual] !== v) return;
-    const caja = $(`ver-${cual}`), alto = caja.scrollTop;
     pintaVista(cual);
-    caja.scrollTop = alto;
   }
 
   async function sigueA(v, boton) {

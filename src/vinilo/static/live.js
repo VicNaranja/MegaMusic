@@ -288,7 +288,17 @@
     </button>`;
   }
 
+  /* Lo mismo repintado se queda a la misma altura: WebKit, al rehacer las filas, lo
+   * sube arriba del todo. */
+  let pintada = "";
   function pintaVista() {
+    const caja = $("live-resultados"), alto = caja.scrollTop, cual = vista?.lista || vista?.carpeta || vista?.titulo;
+    rehazVista();
+    caja.scrollTop = cual === pintada ? alto : 0;
+    pintada = cual;
+  }
+
+  function rehazVista() {
     pintaMias();
     marcaPagina();
     $("live-cabecera").hidden = !vista;
@@ -451,9 +461,8 @@
   function ponFiltro(texto) {
     vista.filtro = texto;
     if (texto === undefined) delete vista.filtro;
-    const alto = $("live-resultados").scrollTop;
     pintaVista();
-    $("live-resultados").scrollTop = texto ? 0 : alto;
+    if (texto) $("live-resultados").scrollTop = 0;
   }
   $("live-lupa").innerHTML = icono("lupa");
   $("live-lupa").onclick = () => {
@@ -649,10 +658,8 @@
   dePie.addEventListener("change", marcaAbierto);
   estrecha.addEventListener("change", () => {
     marcaAbierto();
-    const alto = $("live-resultados").scrollTop;
     if ($("live-form-renombra").hidden) pintaVista();   // la flecha de volver cambia de sitio
     else pintaMias();
-    $("live-resultados").scrollTop = alto;
     pintaImagen();
     enfocaActual();
   });
@@ -1001,9 +1008,7 @@
       v.hasta = d.hasta;
     }
     if (vista !== v) return;
-    const alto = $("live-resultados").scrollTop;
     pintaVista();
-    $("live-resultados").scrollTop = alto;
   }
 
   const abreCanal = id => abreFuente("canales", id, deDondeVengo());
