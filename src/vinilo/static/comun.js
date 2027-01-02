@@ -37,6 +37,7 @@ const ICONOS = {
   video: "M21 3H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5v2h8v-2h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 14H3V5h18z",
   amplia: "M7 14H5v5h5v-2H7zM5 10h2V7h3V5H5zM17 17h-3v2h5v-5h-2zM14 5v2h3v3h2V5z",
   reduce: "M5 16h3v3h2v-5H5zM8 8H5v2h5V5H8zM14 19h2v-3h3v-2h-5zM16 8V5h-2v5h5V8z",
+  gira: "M7.5 21.5C4.2 19.9 1.9 16.7 1.5 13H0c.5 6.2 5.7 11 12 11l.7 0-3.8-3.8zM16.5 2.5c3.3 1.6 5.6 4.8 6 8.5H24C23.5 4.8 18.3 0 12 0l-.7 0 3.8 3.8zM10.2 1.8a1.5 1.5 0 0 0-2.1 0L1.8 8.1a1.5 1.5 0 0 0 0 2.1l12 12a1.5 1.5 0 0 0 2.1 0l6.3-6.3a1.5 1.5 0 0 0 0-2.1zM14.8 21.2l-12-12 6.4-6.4 12 12z",
   musica: "M12 3v10.55A4 4 0 1 0 14 17V7h4V3z",
 };
 const icono = nombre => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONOS[nombre]}"/></svg>`;
@@ -198,7 +199,8 @@ const audioDe = c => vaPorPartes(c)
 function sigueImagen(audio, caja) {
   const MARGEN = .04;      // de aqui para abajo no se nota
   const LEJOS = 1;         // a partir de aqui no compensa acelerar: se salta
-  let puesto = "", videos = [], reloj = 0;
+  const PACIENCIA = 4000;  // parado mas de esto es que se ha atascado
+  let puesto = "", videos = [], reloj = 0, paciencia = PACIENCIA;
 
   const tira = v => { v.onerror = null; v.pause(); v.removeAttribute("src"); v.load(); v.remove(); };
 
@@ -207,7 +209,8 @@ function sigueImagen(audio, caja) {
     v.muted = v.playsInline = true;
     v.preload = "auto";
     v.saltoHasta = 0;
-    v.onloadedmetadata = () => { if (audio.currentTime > .5) salta(v, .3); };
+    v.vivo = performance.now();
+    v.onplaying = () => { v.anduvo = true; };   // los saltos de antes de andar, el iPhone los pierde
     v.onerror = () => {
       videos = videos.filter(otro => otro !== v);
       tira(v);
@@ -217,7 +220,8 @@ function sigueImagen(audio, caja) {
       caja.classList.remove("cargando");
       caja.classList.add("sin-imagen");
     };
-    v.src = direccion;
+    v.direccion = direccion;
+    v.src = audio.currentTime > .5 ? `${direccion}#t=${(audio.currentTime + .3).toFixed(1)}` : direccion;
     caja.prepend(v);
     videos.push(v);
     return v;
@@ -229,13 +233,18 @@ function sigueImagen(audio, caja) {
   }
 
   function ajusta(v) {
-    if (!v.duration || v.seeking) return;
+    /* Sin un toque de por medio, el iPhone no baja nada hasta que se le da a andar:
+     * hay que darle aunque este buscando su sitio, y tambien en pausa, hasta que se ve. */
+    const anda = !v.vista || !audio.paused && audio.currentTime < (v.duration || Infinity) - .2;
+    if (anda && v.paused) v.play().then(() => caja.classList.remove("toca"),
+      // Con el ahorro de bateria, solo anda si se toca.
+      error => { if (error.name === "NotAllowedError") caja.classList.add("toca"); });
+    if (!v.duration || v.seeking || !v.anduvo) return;
     const va = v.currentTime - Math.min(audio.currentTime, v.duration - .1);
     if (audio.paused) {
-      if (!v.paused) v.pause();
+      if (v.vista && !v.paused) v.pause();
       if (Math.abs(va) > .15 && performance.now() > v.saltoHasta) salta(v, 0);
     } else if (audio.currentTime < v.duration - .2) {
-      if (v.paused) v.play().catch(() => {});
       if (v.readyState < 3 || audio.seeking) return;
       if (Math.abs(va) > LEJOS) { if (performance.now() > v.saltoHasta) salta(v, .3); return; }
       v.playbackRate = audio.playbackRate * (Math.abs(va) < MARGEN ? 1 : 1 - Math.max(-.25, Math.min(.25, va)));
@@ -249,26 +258,44 @@ function sigueImagen(audio, caja) {
       videos = [v];
     }
   }
-  const ajustaTodos = () => videos.slice().forEach(ajusta);
+
+  /* Un video puede quedarse parado sin dar error, por ejemplo si se cae la wifi un
+   * momento. Se carga otro, cada vez con mas calma. */
+  function vigila() {
+    const v = videos.at(-1), ahora = performance.now();
+    if (!v) return;
+    const espera = v.vista && audio.paused || audio.seeking || audio.readyState < 3 || caja.classList.contains("toca") ||
+                   audio.currentTime >= (v.duration || Infinity) - .5;
+    if (espera || v.currentTime !== v.iba && !v.seeking) v.vivo = ahora;
+    v.iba = v.currentTime;
+    if (ahora - v.vivo < paciencia) return;
+    paciencia *= 2;
+    if (!v.vista) { videos.pop(); tira(v); }   // la que se veia aguanta hasta que llegue la nueva
+    crea(v.direccion);
+  }
+
+  const ajustaTodos = () => { videos.slice().forEach(ajusta); vigila(); };
   ["play", "pause", "seeked", "ratechange"].forEach(e => audio.addEventListener(e, ajustaTodos));
 
   /* `base` es de que video; la misma con otra calidad cambia sin fundir a negro. */
-  return (base, calidad) => {
+  const pon = (base, calidad) => {
     const quiero = base && `${base}/${calidad}`;
     if (quiero === puesto) return;
     const mismo = base && puesto.startsWith(`${base}/`);
     puesto = quiero;
+    paciencia = PACIENCIA;
     // Con dos cambios de calidad seguidos solo interesa la que se ve y la ultima.
     const sobran = mismo ? videos.filter(v => !v.vista) : videos;
     sobran.forEach(tira);
     videos = videos.filter(v => !sobran.includes(v));
     clearInterval(reloj);
-    caja.classList.remove("sin-imagen");
+    caja.classList.remove("sin-imagen", "toca");
     caja.classList.toggle("cargando", Boolean(base) && !videos.length);
     if (!base) return;
     crea(`api/live/imagen/${calidad}/${base}.m3u8`);
     reloj = setInterval(ajustaTodos, 250);
   };
+  return Object.assign(pon, { ajusta: ajustaTodos });
 }
 
 const cuantosQuedan = n => n ? `${n} ${n === 1 ? "pendiente" : "pendientes"}` : "Podcasts y vídeos largos";

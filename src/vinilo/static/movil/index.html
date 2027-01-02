@@ -71,7 +71,25 @@
 
 <dialog class="grande" id="grande" aria-label="Reproductor">
   <button class="baja" id="grande-cierra" aria-label="Cerrar el reproductor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
-  <div class="caratula" id="portada"></div>
+  <div class="escena" id="escena">
+    <div class="caratula" id="portada"></div>
+    <button class="sobre" id="ver-video" aria-label="Ver el vídeo"></button>
+    <div class="imagen" id="imagen" hidden>
+      <p class="no-hay">Este vídeo no se puede ver aquí. El sonido sigue.</p>
+      <p class="toque">Toca para ver el vídeo</p>
+      <div class="arriba">
+        <button class="sobre" id="imagen-gira" aria-label="Girar el vídeo"></button>
+        <button class="sobre" id="imagen-amplia" aria-label="Ver en grande"></button>
+        <button class="sobre" id="imagen-cierra"></button>
+      </div>
+      <div class="abajo">
+        <button class="mando" id="imagen-play"></button>
+        <span id="imagen-ahora"></span>
+        <input type="range" id="imagen-avance" min="0" max="1" step="0.1" value="0" aria-label="Posición en el vídeo">
+        <span id="imagen-total"></span>
+      </div>
+    </div>
+  </div>
   <div class="letras">
     <h2 id="tema" tabindex="-1" autofocus></h2>
     <p id="quien"></p>

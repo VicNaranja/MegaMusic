@@ -23,7 +23,7 @@ La app se abre en Live, un reproductor a tres columnas: pulsas una canción y su
 
 - **Buscar** canciones, discos, listas o vídeos de YouTube, y también por **género, época o ambiente** («flamenco», «años 80», «para correr»): junta las listas públicas de ese tema y pone primero las canciones en las que coinciden.
 - **La cola sigue ahí** al cerrar y volver a abrir la app, parada y por donde ibas.
-- **Ver el vídeo** de lo que suena, en la cola, debajo de su nombre; con doble clic llena la app. La imagen va aparte y muda: abrirla o cerrarla no corta el sonido. De momento, solo en el Mac.
+- **Ver el vídeo** de lo que suena. En el Mac sale en la cola, debajo de su nombre, y con doble clic llena la app; en el iPhone ocupa el sitio de la carátula y llena la pantalla de pie (recortado) o tumbado (entero). La imagen va aparte y muda: abrirla o cerrarla no corta el sonido.
 - **Radios** de YouTube y de Deezer a partir de una canción o un artista. La de Deezer mezcla más artistas; la de YouTube repite más el mismo.
 - **Más recientes:** los vídeos de YouTube, del más nuevo al más viejo. Cada uno enseña cuándo se subió.
 - **Vídeos largos** (más de 20 minutos), como si fueran un podcast: recuerdan por dónde vas, también entre el Mac y el iPhone, con −15 y +30 segundos y velocidad 1×, 1,25× o 1,5×. *Para escuchar* es la lista de los que guardas para luego.

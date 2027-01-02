@@ -328,7 +328,7 @@
   function recuerda() {
     try {
       const t = acabada ? 0 : audio.hasAttribute("src") ? audio.currentTime : desdeDonde;
-      localStorage.setItem(CAJON, JSON.stringify({ cola: cola.map(c => ficha(c)), actual, acabada, seguir, velocidad, t }));
+      localStorage.setItem(CAJON, JSON.stringify({ cola: cola.map(c => ficha(c)), actual, acabada, seguir, velocidad, verVideo, t }));
     } catch { /* sin sitio: se pierde la cola al cerrar y nada mas */ }
   }
   function recupera() {
@@ -337,7 +337,7 @@
       if (!g) return;
       cola = g.cola.map(nueva);
       actual = Math.min(g.actual, cola.length - 1);
-      ({ acabada, seguir, velocidad = 1 } = g);
+      ({ acabada, seguir, velocidad = 1, verVideo = false } = g);
       desdeDonde = g.t || 0;
     } catch { cola = []; actual = -1; }
   }
@@ -450,7 +450,7 @@
     $("mini-quien").textContent = c?.error || c?.artista || "";
     $("quien").textContent = c ? c.artista + (c.album ? ` · ${c.album}` : "") : "";
     $("mal").textContent = c?.error || "";
-    for (const id of ["mini-play", "play"]) {
+    for (const id of ["mini-play", "play", "imagen-play"]) {
       const debe = sonando ? "pausa" : "suena";
       if ($(id).dataset.icono !== debe) { $(id).innerHTML = icono(debe); $(id).dataset.icono = debe; }
       $(id).setAttribute("aria-label", sonando ? "Pausar" : "Reproducir");
@@ -467,6 +467,7 @@
     $("musica").textContent = c ? textoMusica(c.clave, true) : "";
     $("musica").hidden = Boolean(c?.audio);
     $("relacionadas").textContent = c?.audio ? "Episodios" : "Relacionadas";
+    pintaImagen();
     pintaAvance();
     if (c && "mediaSession" in navigator) {
       const m = navigator.mediaSession;
@@ -479,18 +480,94 @@
     }
   }
 
+  // -- el video, en el sitio de la caratula ------------------------------------------
+
+  let verVideo = false;
+  let lleno = false;       // ocupando la pantalla
+  let porGirar = false;    // se ha llenado solo, al poner el movil de lado
+  let girado = false;      // de lado aunque el movil tenga bloqueado el giro
+  const caja = $("imagen");
+  const ponImagen = sigueImagen(audio, caja);
+  const deLado = matchMedia("(orientation: landscape) and (max-height: 500px)");
+
+  function pintaImagen() {
+    const c = cola[actual];
+    const puede = Boolean(c) && porPartes && !c.audio && !c.error && !acabada;
+    const se = verVideo && puede && (cargando || audio.hasAttribute("src"));
+    if (!se && lleno) ponLleno(false);
+    $("portada").hidden = se;
+    $("ver-video").hidden = se || !puede;
+    $("escena").classList.toggle("con-video", se);
+    caja.hidden = !se;
+    // Cerrado el reproductor o bloqueado el movil no lo ve nadie: que no baje nada.
+    const visto = se && $("grande").open && !document.hidden;
+    ponImagen(visto && !cargando && c.video_id ? c.video_id : "", lleno ? 720 : 480);
+    if (se && (!visto || cargando || !c.video_id)) caja.classList.add("cargando");
+  }
+
+  function pintaCierra() {
+    $("imagen-cierra").innerHTML = lleno ? icono("reduce") : "✕";
+    $("imagen-cierra").setAttribute("aria-label", lleno ? "Salir de pantalla completa" : "Ver la carátula");
+  }
+
+  let relojMandos = 0;
+  function ensenaMandos(si = true) {
+    clearTimeout(relojMandos);
+    caja.classList.toggle("sin-mandos", lleno && !si);
+    if (lleno && si) relojMandos = setTimeout(() => { if (!audio.paused && !moviendo) ensenaMandos(false); }, 3500);
+  }
+
+  function ponLleno(si) {
+    lleno = si;
+    if (!si) porGirar = girado = false;
+    caja.classList.toggle("lleno", si);
+    caja.classList.toggle("girado", girado);
+    pintaCierra();
+    ensenaMandos();
+    pintaImagen();
+  }
+
+  function ponVideo(si) { verVideo = si; pintaImagen(); recuerda(); }
+
+  $("ver-video").innerHTML = icono("video");
+  $("imagen-amplia").innerHTML = icono("amplia");
+  $("imagen-gira").innerHTML = icono("gira");
+  pintaCierra();
+  $("ver-video").onclick = () => ponVideo(true);
+  $("imagen-amplia").onclick = () => ponLleno(true);
+  $("imagen-cierra").onclick = () => lleno ? ponLleno(false) : ponVideo(false);
+  $("imagen-gira").onclick = () => { girado = !girado; caja.classList.toggle("girado", girado); ensenaMandos(); };
+  $("imagen-play").onclick = () => { alterna(); ensenaMandos(); };
+  // Dos toques agrandan o devuelven; uno, en grande, saca o esconde los mandos.
+  let ultimoToque = 0;
+  caja.onclick = e => {
+    if (caja.classList.contains("toca")) return ponImagen.ajusta();
+    if (e.target.closest(".arriba, .abajo")) { ultimoToque = 0; return ensenaMandos(); }
+    const doble = e.timeStamp - ultimoToque < 320;
+    ultimoToque = doble ? 0 : e.timeStamp;
+    if (doble) ponLleno(!lleno);
+    else if (lleno) ensenaMandos(caja.classList.contains("sin-mandos"));
+  };
+  deLado.addEventListener("change", () => {
+    if (deLado.matches && !caja.hidden && $("grande").open && !lleno) { porGirar = true; ponLleno(true); }
+    else if (!deLado.matches && porGirar) ponLleno(false);
+  });
+  $("grande").addEventListener("close", () => { if (lleno) ponLleno(false); else pintaImagen(); });
+
   let moviendo = false;
   function pintaAvance() {
     const total = largo();
     const t = cargando ? desdeDonde : Math.min(audio.hasAttribute("src") ? audio.currentTime : desdeDonde, total);
     const p = total ? t / total * 100 : 0;
     $("mini-avance").style.width = `${p}%`;
-    $("total").textContent = total ? duracion(total) : "";
+    $("total").textContent = $("imagen-total").textContent = total ? duracion(total) : "";
     if (moviendo) return;
-    $("avance").max = total || 1;
-    $("avance").value = t;
-    $("avance").style.setProperty("--p", `${p}%`);
-    $("ahora").textContent = total ? duracion(t) : "";
+    for (const barra of [$("avance"), $("imagen-avance")]) {
+      barra.max = total || 1;
+      barra.value = t;
+      barra.style.setProperty("--p", `${p}%`);
+    }
+    $("ahora").textContent = $("imagen-ahora").textContent = total ? duracion(t) : "";
   }
 
   function marca() {
@@ -888,7 +965,11 @@
     pintaReproductor();
     recuerda();
   };
-  $("mini-abre").onclick = () => $("grande").showModal();
+  $("mini-abre").onclick = () => {
+    $("grande").showModal();
+    pintaImagen();
+    if (deLado.matches && !caja.hidden) { porGirar = true; ponLleno(true); }
+  };
   $("grande-cierra").onclick = () => $("grande").close();
   $("grande").addEventListener("close", () => document.body.append($("aviso")));
   hoja.addEventListener("close", () => document.body.append($("aviso")));
@@ -902,13 +983,14 @@
     carga(async () => ({ titulo: `Como «${c.titulo}»`, relacionadas: true, entera: true,
       canciones: await relacionadas(c), desde: antes?.relacionadas ? antes.desde : antes }));
   };
-  $("avance").oninput = e => {
+  $("avance").oninput = $("imagen-avance").oninput = e => {
     moviendo = true;
     e.target.style.setProperty("--p", `${e.target.value / e.target.max * 100}%`);
-    $("ahora").textContent = duracion(Number(e.target.value));
+    $("ahora").textContent = $("imagen-ahora").textContent = duracion(Number(e.target.value));
   };
-  $("avance").onchange = e => {
+  $("avance").onchange = $("imagen-avance").onchange = e => {
     moviendo = false;
+    if (lleno) ensenaMandos();
     if (audio.hasAttribute("src")) audio.currentTime = Number(e.target.value);
     else desdeDonde = Number(e.target.value);
     pintaAvance();
@@ -916,6 +998,7 @@
   $("seguir").onchange = e => { seguir = e.target.checked; recuerda(); adelanta(); };
 
   document.addEventListener("visibilitychange", () => {
+    pintaImagen();
     if (document.hidden) { escucha.apunta(); return recuerda(); }
     lee();
     miraSiguiendo();
