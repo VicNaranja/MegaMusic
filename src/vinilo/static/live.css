@@ -58,14 +58,43 @@
 
 /* -- columna 2: buscar y elegir ------------------------------------------- */
 .live-busca { padding: 1rem 1rem .9rem; border-bottom: 1px solid var(--borde); }
-.live-busca .modos { flex-wrap: wrap; }
-.live-busca .modo { padding: .35rem .72rem; }
-#live-texto {
-  width: 100%; padding: .7rem .9rem; font: inherit; font-size: calc(15px * var(--letra));
-  color: var(--texto); background: var(--fondo);
-  border: 1px solid var(--borde); border-radius: 10px;
+/* El recuadro es el formulario: dentro van lo que se escribe y donde se busca. */
+#live-buscador {
+  position: relative; z-index: 2; display: flex; align-items: center;
+  background: var(--fondo); border: 1px solid var(--borde); border-radius: 10px;
 }
-#live-texto:focus { outline: none; border-color: var(--acento); }
+#live-buscador:has(#live-texto:focus) { border-color: var(--acento); }
+#live-texto {
+  flex: 1; min-width: 0; padding: .7rem .4rem .7rem .9rem; font: inherit; font-size: calc(15px * var(--letra));
+  color: var(--texto); background: none; border: 0; text-overflow: ellipsis;
+}
+.live #live-texto:focus { outline: none; }
+#live-donde {
+  flex: none; display: flex; align-items: center; gap: .15rem; margin: .3rem; padding: .4rem .35rem .4rem .8rem;
+  font: inherit; font-size: calc(13px * var(--letra)); color: var(--texto); cursor: pointer;
+  background: var(--panel-alto); border: 0; border-radius: 7px;
+}
+#live-donde:hover, #live-donde[aria-expanded=true] { background: var(--borde); }
+#live-donde svg { width: 18px; height: 18px; fill: var(--tenue); transition: transform .15s; }
+#live-donde[aria-expanded=true] svg { transform: rotate(180deg); }
+#live-modos {
+  position: absolute; top: calc(100% + 6px); right: 0; min-width: 12rem; padding: .35rem;
+  max-height: calc(100vh - 12.2rem); overflow-y: auto;
+  background: var(--panel-alto); border: 1px solid var(--borde); border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.6);
+}
+#live-modos[hidden] { display: none; }
+#live-modos hr { margin: .35rem .5rem; border: 0; border-top: 1px solid var(--borde); }
+#live-modos button {
+  display: flex; align-items: center; width: 100%; padding: .38rem .6rem; border: 0; border-radius: 6px;
+  font: inherit; font-size: calc(13px * var(--letra)); text-align: left; color: var(--texto); background: none; cursor: pointer;
+}
+#live-modos button:hover, #live-modos button:focus { background: var(--borde); outline: none; }
+#live-modos .activo { color: var(--acento); font-weight: 600; }
+#live-modos .activo::after { content: "✓"; margin-left: auto; }
+#live-modos .con-nuevos::before, #live-donde.con-nuevos::before {
+  content: ""; order: 1; width: 7px; height: 7px; margin-left: .45rem; border-radius: 50%; background: var(--acento);
+}
+#live-donde.con-nuevos::before { order: 0; margin: 0 .35rem 0 -.15rem; }
 #live-texto::placeholder { color: var(--tenue); }
 .live-busca .barra-busca { margin-top: .6rem; }
 #live-vuelve {
@@ -118,12 +147,6 @@
 .canal:hover { color: var(--texto); text-decoration: underline; cursor: pointer; }
 .ver-mas { padding: 1rem; text-align: center; }
 .nuevos { color: var(--acento); font-weight: 600; }
-/* En la esquina y no al lado: asi la fila de pestanas no crece. */
-.modo.con-nuevos { position: relative; }
-.modo.con-nuevos::after {
-  content: ""; position: absolute; top: -1px; right: 2px; width: 9px; height: 9px;
-  border-radius: 50%; background: var(--acento); border: 2px solid var(--panel);
-}
 .texto .raya { height: 3px; margin-top: 4px; border-radius: 2px; background: var(--borde); }
 .texto .raya[hidden] { display: none; }
 .raya b { display: block; height: 100%; border-radius: 2px; background: var(--acento); }
@@ -348,7 +371,6 @@
 
 @media (max-width: 66rem) {
   .live { --hueco: .7rem; grid-template-columns: var(--izq, 180px) minmax(0, 1fr) var(--der, 270px); }
-  .live-busca .modo { padding: .35rem .65rem; }
   .volumen input { max-width: 60px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -441,9 +463,6 @@
   .live-marca .logo { font-size: clamp(.9rem, calc((100cqw - 62px) / 7.3), 2rem); }
 
   .live-busca { padding: .8rem 1rem; }
-  .live-busca .modos { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -1rem .7rem; padding: 0 1rem; }
-  .live-busca .modos::-webkit-scrollbar { display: none; }
-  .live-busca .modo { flex: none; }
 
   #live-cabecera { gap: .6rem; }
   #live-cabecera h2 { flex: 1 1 30%; }

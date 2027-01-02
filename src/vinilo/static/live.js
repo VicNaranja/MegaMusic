@@ -585,6 +585,7 @@
   function ponPagina(cual) {
     ponEntero(false);
     if (!$("live-menu").hidden) cierraMenu();
+    abreDonde(false);
     const otra = pagina !== cual;
     pagina = cual;
     marcaPagina();
@@ -634,13 +635,6 @@
     pintaImagen();
     enfocaActual();
   });
-  // Las pestanas de buscar van en una sola linea: la rueda del raton tambien las mueve.
-  $("live-modos").addEventListener("wheel", e => {
-    const m = $("live-modos");
-    if (m.scrollWidth <= m.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-    e.preventDefault();
-    m.scrollLeft += e.deltaY;
-  }, { passive: false });
 
   function enfocaActual() {
     const caja = $("live-cola");
@@ -806,9 +800,10 @@
 
   /* Con una lista mia delante no hay pestana marcada: no es una busqueda. */
   function marcaModo(cual) {
-    $("live-modos").querySelectorAll(".modo").forEach(b => {
+    $("live-modos").querySelectorAll("button").forEach(b => {
       b.classList.toggle("activo", b.dataset.modoLive === cual);
-      b.setAttribute("aria-pressed", b.dataset.modoLive === cual);
+      b.setAttribute("aria-checked", b.dataset.modoLive === cual);
+      if (b.dataset.modoLive === modo) $("live-donde").firstElementChild.textContent = b.textContent;
     });
     $("live-texto").placeholder = PISTAS[modo];
   }
@@ -884,9 +879,36 @@
 
   $("live-buscador").onsubmit = e => { e.preventDefault(); deprestado = true; buscaLive(); };
 
+  // -- donde se busca: el desplegable de dentro del buscador
+
+  function abreDonde(si) {
+    $("live-modos").hidden = !si;
+    $("live-donde").setAttribute("aria-expanded", si);
+    if (si) $("live-modos").querySelector(`[data-modo-live="${modo}"]`).focus();
+  }
+  $("live-donde").onclick = () => abreDonde($("live-modos").hidden);
+  $("live-donde").onkeydown = e => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    abreDonde(true);
+  };
+  $("live-modos").onkeydown = e => {
+    if (e.key === "Escape") { e.stopPropagation(); abreDonde(false); return $("live-donde").focus(); }
+    if (e.key === "Tab") return abreDonde(false);
+    const todos = [...$("live-modos").querySelectorAll("button")], i = todos.indexOf(document.activeElement);
+    const a = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: todos.length - 1 }[e.key];
+    if (a === undefined) return;
+    e.preventDefault();
+    todos[(a + todos.length) % todos.length].focus();
+  };
+  document.addEventListener("pointerdown", e => {
+    if (!$("live-modos").hidden && !e.target.closest("#live-modos, #live-donde")) abreDonde(false);
+  });
+
   $("live-modos").onclick = e => {
     const boton = e.target.closest("[data-modo-live]");
     if (!boton) return;
+    abreDonde(false);
     const otraVez = modo === boton.dataset.modoLive && !esMia(vista) && vista?.modo === modo;
     modo = boton.dataset.modoLive;
     // Desde una lista mia, la pestana de la que se venia devuelve a lo que habia.
@@ -918,6 +940,7 @@
       pestana.classList.toggle("con-nuevos", hay);
       pestana.title = !hay ? "" : tipo === "podcasts" ? "Hay episodios nuevos" : "Hay vídeos nuevos";
     }
+    $("live-donde").classList.toggle("con-nuevos", Boolean($("live-modos").querySelector(".con-nuevos")));
     const grupos = vista?.mios && misGrupos(vista, siguiendo);
     if (grupos && JSON.stringify(vista.grupos) !== JSON.stringify(grupos)) {
       vista.grupos = grupos;
@@ -1001,7 +1024,7 @@
     if (estrecha.matches && pagina !== "buscar") return;   // lo que se moveria no se ve
     const campo = e.target.closest("input:not([type=range], [type=checkbox]), textarea");
     if (campo && !(campo === $("live-texto") && deprestado)) return;
-    if (!$("live-menu").hidden || document.querySelector("dialog[open]")) return;
+    if (!$("live-menu").hidden || !$("live-modos").hidden || document.querySelector("dialog[open]")) return;
     // Una pestana elegida sin llegar a buscar, o una busqueda a medias: se
     // deshace eso y se sigue viendo lo mismo.
     const marcada = $("live-modos").querySelector(".activo")?.dataset.modoLive || null;

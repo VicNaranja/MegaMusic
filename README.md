@@ -28,8 +28,8 @@ La app se abre en Live, un reproductor a tres columnas (o a una, como en el móv
 - **Radios** de YouTube y de Deezer a partir de una canción o un artista. La de Deezer mezcla más artistas; la de YouTube repite más el mismo.
 - **Más recientes:** los vídeos de YouTube, del más nuevo al más viejo. Cada uno enseña cuándo se subió.
 - **Vídeos largos** (más de 20 minutos), como si fueran un podcast: recuerdan por dónde vas, también entre el Mac y el iPhone, con −15 y +30 segundos y velocidad 1×, 1,25× o 1,5×. *Para escuchar* es la lista de los que guardas para luego.
-- **Podcasts**: busca un programa por su nombre, escucha cualquier episodio y sigue los que te gusten; un punto en la pestaña avisa cuando hay episodios nuevos. Suenan desde quien los publica y recuerdan por dónde vas, como los vídeos largos. Los exclusivos de Spotify no salen.
-- **Canales** de YouTube: pulsa el nombre del canal en cualquier vídeo, o búscalo en su pestaña, y verás sus vídeos del más nuevo al más viejo, con *Solo largos*. Sin Shorts ni directos.
+- **Podcasts**: busca un programa por su nombre, escucha cualquier episodio y sigue los que te gusten; un punto en el buscador avisa cuando hay episodios nuevos. Suenan desde quien los publica y recuerdan por dónde vas, como los vídeos largos. Los exclusivos de Spotify no salen.
+- **Canales** de YouTube: pulsa el nombre del canal en cualquier vídeo, o búscalo eligiendo *Canales* en el buscador, y verás sus vídeos del más nuevo al más viejo, con *Solo largos*. Sin Shorts ni directos.
 - **Siguiendo** junta los podcasts y los canales que sigues, y dice cuáles traen algo nuevo.
 - **Mis listas**: guarda canciones en tus propias listas, ordénalas y reprodúcelas. Se guarda la referencia, no el audio. Puedes juntarlas en **carpetas** (un artista con una lista por disco) arrastrándolas, verlas en tu orden o de la A a la Z, y buscar dentro de una con la lupa o ⌘F.
 - **Añadir a Música** una canción (♪) o una lista entera: descarga el MP3 con sus tags y lo importa, todo de un clic. Las que ya has mandado quedan marcadas y avisa si vas a repetir.

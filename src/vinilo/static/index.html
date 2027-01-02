@@ -129,20 +129,23 @@
 
   <main class="tarjeta">
     <div class="live-busca">
-      <div class="modos" id="live-modos">
-        <button class="modo" data-modo-live="youtube" aria-pressed="false">YouTube</button>
-        <button class="modo" data-modo-live="canales" aria-pressed="false">Canales</button>
-        <button class="modo" data-modo-live="podcasts" aria-pressed="false">Podcasts</button>
-        <button class="modo activo" data-modo-live="canciones" aria-pressed="true">Canciones</button>
-        <button class="modo" data-modo-live="temas" aria-pressed="false">Géneros</button>
-        <button class="modo" data-modo-live="discos" aria-pressed="false">Discos</button>
-        <button class="modo" data-modo-live="listas" aria-pressed="false">Listas</button>
-        <button class="modo" data-modo-live="radio-youtube" aria-pressed="false">Radio YouTube</button>
-        <button class="modo" data-modo-live="radio-deezer" aria-pressed="false">Radio Deezer</button>
-      </div>
       <form id="live-buscador">
         <input id="live-texto" placeholder="Busca una canción o un artista"
                aria-label="Buscar música" autocomplete="off" spellcheck="false">
+        <button type="button" id="live-donde" aria-haspopup="menu" aria-expanded="false" aria-controls="live-modos"><span>Canciones</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
+        <div id="live-modos" role="menu" aria-label="Dónde buscar" hidden>
+          <button type="button" role="menuitemradio" class="activo" data-modo-live="canciones" aria-checked="true">Canciones</button>
+          <button type="button" role="menuitemradio" data-modo-live="discos" aria-checked="false">Discos</button>
+          <button type="button" role="menuitemradio" data-modo-live="listas" aria-checked="false">Listas</button>
+          <button type="button" role="menuitemradio" data-modo-live="temas" aria-checked="false">Géneros</button>
+          <hr>
+          <button type="button" role="menuitemradio" data-modo-live="youtube" aria-checked="false">YouTube</button>
+          <button type="button" role="menuitemradio" data-modo-live="canales" aria-checked="false">Canales</button>
+          <button type="button" role="menuitemradio" data-modo-live="podcasts" aria-checked="false">Podcasts</button>
+          <hr>
+          <button type="button" role="menuitemradio" data-modo-live="radio-youtube" aria-checked="false">Radio YouTube</button>
+          <button type="button" role="menuitemradio" data-modo-live="radio-deezer" aria-checked="false">Radio Deezer</button>
+        </div>
       </form>
       <div class="barra-busca" id="live-buscando" hidden><i></i></div>
       <div class="fallo" id="live-error" role="alert" hidden></div>
