@@ -322,6 +322,9 @@ class _Sesion:
             altura = 0
             # Con el numero detras, para distinguirlo si se pone dos veces.
             url, tipo = f"{c['audio'].split('#')[0]}#{n}", "audio/mpeg"
+        elif c["local"]:
+            altura = 0
+            url, tipo = f"http://{self.ip}:{self.puerto}/{self.llave}/{n}/archivo/{c['clave']}", "audio/mpeg"
         else:
             quiero = [0, altura] if altura else [0] if (c["duracion"] or 0) > LARGO else []
             listas = await asyncio.gather(*(asyncio.to_thread(_lista, c["video_id"], a) for a in quiero))
@@ -446,6 +449,13 @@ class _Sesion:
             mira(llave, video_id)
             return lista(altura)
 
+        @app.api_route("/{llave}/{n}/archivo/{clave}", **leer)
+        async def archivo(llave: str, n: int, clave: str) -> Response:
+            mira(llave, self.video_id)
+            if clave != self.cancion["clave"]:
+                raise HTTPException(404)
+            return await api.archivo_live(clave)
+
         @app.api_route("/{llave}/{n}/audio/{video_id}", **leer)
         async def audio(llave: str, n: int, video_id: str, request: Request) -> Response:
             mira(llave, video_id)
@@ -524,6 +534,8 @@ class PonRequest(BaseModel):
     duracion: float | None = None
     video_id: str = ""
     audio: str = ""
+    clave: str = ""
+    local: bool = False   # del disco del usuario, no de YouTube
     n: int
     t: float = 0
     ritmo: float = 1
@@ -582,7 +594,7 @@ async def pon(request: PonRequest) -> dict:
     s = _conectada()
     if request.audio and not request.audio.startswith(("http://", "https://")):
         raise HTTPException(400, "Eso no se puede poner en la tele")
-    if not request.audio and not live.ID_VALIDO.fullmatch(request.video_id):
+    if not request.audio and not request.local and not live.ID_VALIDO.fullmatch(request.video_id):
         raise HTTPException(400, "Ese vídeo no existe")
     s.pon(request.model_dump(), request.n, request.t, request.ritmo)
     return s.estado()

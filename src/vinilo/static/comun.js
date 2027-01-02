@@ -125,10 +125,10 @@ function conOtroVideo(c, v) {
   };
 }
 
-/* Las listas, como llegan: las que vinieron de Musica y no tienen video se ven,
- * pero no suenan. */
+/* Las listas, como llegan: las que se quedaron sin video se ven, pero no suenan,
+ * salvo que vinieran de Musica: esas suenan del disco. */
 const alRecibir = listas => {
-  listas.forEach(l => l.canciones.forEach(c => { if (c.original && !c.video_id) c.sinVideo = true; }));
+  listas.forEach(l => l.canciones.forEach(c => { if (c.original && !c.original.musica && !c.video_id) c.sinVideo = true; }));
   return listas;
 };
 const deMusicaYa = listas => listas.flatMap(l => l.canciones).filter(c => c.original?.musica);
@@ -323,9 +323,21 @@ const esLargo = c => Boolean(c) && (Boolean(c.audio) || (!c.tags && (c.segundos 
  * entero, WebKit se lo lee todo antes de empezar a sonar. */
 const POR_PARTES = 10 * 60;
 const porPartes = document.createElement("audio").canPlayType("application/vnd.apple.mpegurl") !== "";
-const vaPorPartes = c => porPartes && !c.audio && Boolean(c.video_id) && !c.entero
+/* Las que vinieron de Musica tienen detras el fichero del usuario. Suena si no hay
+ * video, o si YouTube ha fallado (`local`). */
+const conRespaldo = c => !c.audio && Boolean(c.original?.musica);
+const delDisco = c => conRespaldo(c) && Boolean(c.local || !c.video_id);
+const queSuene = c => ({ video_id: c.video_id, artist: c.artista, title: c.titulo, duration: c.duracion,
+  ...(conRespaldo(c) ? { clave: c.clave } : {}) });
+/* Lo que ha contestado el servidor a `queSuene`. */
+function apuntaVideo(c, d) {
+  c.video_id = d.video_id;
+  c.local = Boolean(d.local);
+  c.segundos = d.duration || c.local && c.original.duracion || c.duracion;
+}
+const vaPorPartes = c => porPartes && !c.audio && !delDisco(c) && Boolean(c.video_id) && !c.entero
   && (c.segundos || c.duracion || 0) > POR_PARTES;
-const audioDe = c => vaPorPartes(c)
+const audioDe = c => delDisco(c) ? `api/live/archivo/${encodeURIComponent(c.clave)}` : vaPorPartes(c)
   ? `api/live/indice/${c.video_id}.m3u8` : `api/live/audio/${c.video_id}`;
 
 /* El video de lo que suena, mudo y siguiendo al audio: abrirlo, cerrarlo o que

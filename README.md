@@ -35,6 +35,7 @@ La app se abre en Live, un reproductor a tres columnas (o a una, como en el móv
 - **Mis artistas**: una segunda sección para las listas de artistas, aparte de las demás. Pulsa el título *Mis listas* para pasar de una a otra; lo que creas se queda en la que estés viendo. Para cambiar una lista de sección, arrástrala hasta el título (en el iPhone, desde su ⋯).
 - **Arrastrar canciones** a una lista (en el Mac, con la ventana ancha): desde una búsqueda se guardan; desde una lista tuya se copian. Para moverlas, suéltalas con ⇧ pulsada o dale a *Mover* en el aviso que sale después. Para seleccionar varias, ⇧ y clic las coge seguidas y ⌘ y clic, sueltas.
 - **Buscar alternativa** (↻ en cada canción de tus listas, de momento en el Mac): busca otros vídeos de la misma canción, los escuchas ahí mismo y el que elijas ocupa su sitio. Sirve cuando no es la buena o la han borrado de YouTube. Si una canción pregunta «¿Es esta?», el ✓ de al lado la da por buena.
+- **Tu disco, de respaldo**: las canciones que vinieron de la app Música recuerdan dónde está su archivo. Si YouTube falla o han quitado el vídeo, suena el tuyo, y las que no están en YouTube suenan siempre de ahí, sin imagen («de tu disco»). Hace falta tener conectado el disco de la música.
 - **Añadir a Música** una canción (♪) o una lista entera: descarga el MP3 con sus tags y lo importa, todo de un clic. Las que ya has mandado quedan marcadas y avisa si vas a repetir.
 - **Relacionadas**: canciones parecidas a la que suena, según el mix de YouTube. Con *Seguir con relacionadas* la cola no se acaba nunca.
 - **Aleatorio**: baraja lo que queda por sonar sin cortar la canción puesta, y también las listas que se pongan después. Al quitarlo, la cola vuelve a su orden.
@@ -74,6 +75,7 @@ Es un servidor local en Python (FastAPI) con una interfaz web sin frameworks (HT
 | [`live.py`](src/vinilo/live.py) | Pasa el audio de YouTube al reproductor del modo Live, trozo a trozo. |
 | [`movil.py`](src/vinilo/movil.py) | El acceso desde el iPhone: QR, llaves y las rutas que puede usar. |
 | [`tele.py`](src/vinilo/tele.py) | El Chromecast: lo busca, le pasa lo que suena y cuenta por dónde va. |
+| [`archivos.py`](src/vinilo/archivos.py) | Dónde está en el disco cada canción que vino de Música. |
 | [`listas.py`](src/vinilo/listas.py) | Tus listas de Live y lo que ya has enviado a Música. |
 | [`tagger.py`](src/vinilo/tagger.py) | Escribe los tags ID3 y la carátula con mutagen. |
 | [`jobs.py`](src/vinilo/jobs.py) | La cola de descargas, una detrás de otra. |

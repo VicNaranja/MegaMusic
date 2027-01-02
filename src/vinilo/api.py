@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from concurrent.futures import ThreadPoolExecutor
 
-from . import alternativas, buscador, canales, config, deezer, escuchar, listas as mis_listas, live, movil, naming, podcasts, spotify, tagger, tele
+from . import alternativas, archivos, buscador, canales, config, deezer, escuchar, listas as mis_listas, live, movil, naming, podcasts, spotify, tagger, tele
 from .jobs import Manager
 from .resolver import resolve as resolve_url
 
@@ -64,6 +64,7 @@ class SonarRequest(BaseModel):
     artist: str = ""
     title: str = ""
     duration: float | None = None
+    clave: str = ""   # solo las que vinieron de Musica: por si hay que tirar del disco
 
 
 class CancionLive(BaseModel):
@@ -751,8 +752,22 @@ async def prepara(request: SonarRequest) -> dict:
     """Deja una cancion lista para sonar y devuelve que video es.
 
     Se llama al pulsarla y tambien con la siguiente de la cola, para que al
-    llegar su turno arranque sin esperas.
+    llegar su turno arranque sin esperas. Con `local`, lo que hay que poner es el
+    fichero del usuario.
     """
+    respaldo = {"video_id": request.video_id, "duration": None, "local": True}
+    if request.clave and not request.video_id:
+        await archivo_live(request.clave)   # si no esta, lo dice
+        return respaldo
+    try:
+        return await _averigua(request)
+    except HTTPException:
+        if request.clave and await asyncio.to_thread(archivos.de, request.clave):
+            return respaldo
+        raise
+
+
+async def _averigua(request: SonarRequest) -> dict:
     video_id = request.video_id
     try:
         if not video_id:
@@ -828,6 +843,15 @@ async def indice_live(video_id: str) -> Response:
 async def audio_live(video_id: str, request: Request) -> Response:
     """Pasa el audio de YouTube al reproductor segun lo va pidiendo."""
     return await _trozos(video_id, request)
+
+
+@app.get("/api/live/archivo/{clave}")
+async def archivo_live(clave: str) -> Response:
+    """El fichero del usuario, para las que no estan en YouTube o han fallado."""
+    fichero = await asyncio.to_thread(archivos.de, clave)
+    if not fichero:
+        raise HTTPException(404, "No encuentro su archivo. ¿Está conectado el disco de la música?")
+    return FileResponse(fichero, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
 def _altura(altura: int) -> int:
@@ -990,6 +1014,8 @@ async def a_musica(request: CancionLive) -> dict:
     """Descarga la cancion y la deja en la app Musica, todo de una vez."""
     if request.audio:   # se buscaria en YouTube y llegaria cualquier cosa
         raise HTTPException(400, "Los episodios de podcast no se mandan a Música")
+    if (request.original or {}).get("musica") and not request.video_id:
+        raise HTTPException(400, "Esa ya la tienes en Música")
     # La carpeta se valida antes de bajar nada: mirar un disco externo que este
     # dormido puede tardar, asi que fuera del event loop.
     carpeta = await asyncio.to_thread(_carpeta_musica)

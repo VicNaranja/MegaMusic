@@ -155,14 +155,12 @@
   /* Averigua el video y deja su audio listo en el Mac. */
   function prepara(c) {
     if (c.audio) return Promise.resolve();   // un episodio ya dice de donde sale
-    c.lista ??= pide("api/live/prepara", {
-      video_id: c.video_id, artist: c.artista, title: c.titulo, duration: c.duracion,
-    }).then(d => { c.video_id = d.video_id; c.segundos = d.duration || c.duracion; })
+    c.lista ??= pide("api/live/prepara", queSuene(c)).then(d => apuntaVideo(c, d))
       .catch(error => { c.lista = null; throw error; });
     return c.lista;
   }
 
-  const fuente = c => c.audio ? c.audio : c.video_id ? audioDe(c)
+  const fuente = c => c.audio ? c.audio : c.video_id || delDisco(c) ? audioDe(c)
     : "api/live/suena?" + new URLSearchParams({
       artist: c.artista, title: c.titulo, ...(c.duracion ? { duration: c.duracion } : {}) });
 
@@ -179,7 +177,7 @@
     cargando = true;
     desdeDonde = desde;
     c.error = "";
-    audio.src = fuente(c);
+    const puesto = audio.src = fuente(c);
     ponVelocidad(audio, c, velocidad);
     const sonando = audio.play();
     pintaTodo();
@@ -199,9 +197,10 @@
       if (mio !== turno) return;
       // No es un fallo de la cancion: la han pausado, o iOS pide que se toque.
       if (error.name === "AbortError" || error.name === "NotAllowedError") { cargando = false; return pintaTodo(); }
-      const iba = vaPorPartes(c);
+      const iba = vaPorPartes(c), delMac = puesto === `api/live/archivo/${encodeURIComponent(c.clave)}`;
       const porque = await lista.then(() => new Error("No se ha podido reproducir"), e => e);
       if (mio !== turno) return;
+      if (c.lista && conRespaldo(c) && !delMac && (c.local || !iba)) { c.local = true; return suena(indice, desde); }
       if (iba && c.lista) { c.entero = true; return suena(indice, desde); }   // el video vale: va entero
       falla(c, porque);
     });
@@ -280,6 +279,7 @@
     const t = audio.currentTime;
     // La wifi tiene baches: se retoma una vez por donde iba antes de rendirse.
     if (c.corte === undefined || t > c.corte + 20) { c.corte = t; return suena(actual, t); }
+    if (conRespaldo(c) && !delDisco(c)) { c.local = true; return suena(actual, t); }
     falla(c, new Error("Se ha cortado la reproducción"));
   });
 
@@ -362,7 +362,7 @@
         <span class="portada">${img(c.portada, 120)}</span>
         <span class="letras">
           <span class="tema">${c.nuevo && !c.id ? `<span class="nuevos">Nuevo · </span>` : ""}${escapa(c.titulo)}</span>
-          <span class="quien">${ya}${[escapa(c.artista), c.sinVideo ? "no disponible" : duracion(c.duracion), c.subido && !c.id && hace(c.subido)].filter(Boolean).join(" · ")}${quedaDe(c)}</span>
+          <span class="quien">${ya}${[escapa(c.artista), c.sinVideo ? "no disponible" : duracion(c.duracion), c.subido && !c.id && hace(c.subido), delDisco(c) && "de tu disco"].filter(Boolean).join(" · ")}${quedaDe(c)}</span>
           ${rayaDe(c)}
           ${c.error ? `<span class="mal">${escapa(c.error)}</span>` : ""}
         </span>
@@ -570,7 +570,7 @@
     caja.hidden = !se;
     // Cerrado el reproductor o bloqueado el movil no lo ve nadie: que no baje nada.
     const visto = se && $("grande").open && !document.hidden;
-    ponImagen(visto && !cargando && c.video_id ? c.video_id : "", lleno ? 720 : 480);
+    ponImagen(visto && !cargando && c.video_id && !delDisco(c) ? c.video_id : "", lleno ? 720 : 480);
     if (se && (!visto || cargando || !c.video_id)) caja.classList.add("cargando");
   }
 

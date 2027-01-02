@@ -111,11 +111,7 @@
   function prepara(c) {
     if (c.audio) return Promise.resolve();   // un episodio ya dice de donde sale
     c.lista ??= (async () => {
-      const d = await manda("/api/live/prepara", {
-        video_id: c.video_id, artist: c.artista, title: c.titulo, duration: c.duracion,
-      });
-      c.video_id = d.video_id;
-      c.segundos = d.duration || c.duracion;
+      apuntaVideo(c, await manda("/api/live/prepara", queSuene(c)));
     })().catch(error => { c.lista = null; throw error; });
     return c.lista;
   }
@@ -151,6 +147,7 @@
       // Pausar mientras carga corta el play(): no es un fallo de la cancion.
       if (error.name === "AbortError" || error.name === "NotAllowedError") { pintaTodo(); return; }
       if (error.name === "NotSupportedError" && !audio.aparato && vaPorPartes(c)) { c.entero = true; return suena(indice, desde); }
+      if (error.name === "NotSupportedError" && conRespaldo(c) && !delDisco(c)) { c.local = true; return suena(indice, desde); }
       falla(c, error.name !== "NotSupportedError" ? error.message
         : audio.aparato ? "No se ha podido poner en la tele" : "No se ha podido reproducir");
     }
@@ -352,7 +349,7 @@
         <span class="tema">${!ahora && c.nuevo ? `<span class="nuevos">Nuevo · </span>` : ""}${escapa(c.titulo)}</span>
         <span class="quien">${c.canal && !c.id && vista.fuente?.id !== c.canal
           ? `<span class="canal" data-canal="${escapa(c.canal)}" title="Ver los vídeos de este canal">${escapa(c.artista)}</span>`
-          : escapa(c.artista)}${c.album ? (c.artista ? " · " : "") + escapa(c.album) : ""}${!ahora && c.subido ? " · " + hace(c.subido) : ""}${quedaDe(c)}</span>
+          : escapa(c.artista)}${c.album ? (c.artista ? " · " : "") + escapa(c.album) : ""}${!ahora && c.subido ? " · " + hace(c.subido) : ""}${delDisco(c) ? (c.artista || c.album ? " · " : "") + "de tu disco" : ""}${quedaDe(c)}</span>
         ${rayaDe(c)}
         ${!c.id && c.duda ? `<span class="duda" title="${escapa(c.video)}">¿Es esta?<i class="vale" data-vale="${numero}" title="Sí, es esta">✓</i>${escapa(c.video)}</span>` : ""}
         ${!c.id && c.original && c.sinVideo ? `<span class="mal">No he encontrado su vídeo</span>` : ""}
@@ -621,7 +618,7 @@
   let cine = false;       // llenando la app
   const caja = $("live-imagen");
   const ponImagen = sigueImagen(audio, caja);
-  const tieneImagen = c => porPartes && !c.audio && !c.error && !audio.aparato;   // si no, ya se ve en la tele
+  const tieneImagen = c => porPartes && !c.audio && !delDisco(c) && !c.error && !audio.aparato;   // si no, ya se ve en la tele
 
   /* La cola se repinta entera, asi que la caja se vuelve a colgar de su fila. En
    * el mismo instante: si no, el video se pararia. */
@@ -1373,7 +1370,7 @@
     const puesta = cola[actual]?.clave === vieja.clave && !acabada;
     const iba = puesta && (cargando || audio.cargada);
     cola.forEach(c => {
-      if (c.clave === vieja.clave) Object.assign(c, nueva, { lista: null, error: "", segundos: undefined, entero: false, sinVideo: false });
+      if (c.clave === vieja.clave) Object.assign(c, nueva, { lista: null, error: "", segundos: undefined, entero: false, local: false, sinVideo: false });
     });
     if (!puesta) return pintaTodo();
     para();
@@ -2357,6 +2354,7 @@
     if (cargando || !audio.cargada || !c) return;
     // En algo de horas es facil que haya un corte: se retoma por donde iba.
     if (esLargo(c) && (c.corte === undefined || t > c.corte + 20)) { c.corte = t; return suena(actual); }
+    if (conRespaldo(c) && !delDisco(c)) { c.local = true; return suena(actual, t); }
     falla(c, "Se ha cortado la reproducción");
   });
 
