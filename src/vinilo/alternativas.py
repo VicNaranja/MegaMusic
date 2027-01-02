@@ -124,6 +124,27 @@ def se_mueve(video_id: str) -> bool | None:
     return _movidos[video_id]
 
 
+def _al_pie_de_la_letra(frases: list[str]) -> str:
+    """Entre comillas YouTube no corrige: sin ellas, «Lua» lo toma por «Luna»."""
+    return " ".join(f'"{f}"' for f in frases if f)
+
+
+def _pide(preguntas: list[str]) -> list[dict]:
+    """Las busca a la vez. Con que conteste una vale."""
+    preguntas = [p for p in dict.fromkeys(preguntas) if p]
+    videos, fallo, bien = [], None, False
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for pedida in [pool.submit(buscador.busca_libre, p, CUANTAS) for p in preguntas]:
+            try:
+                videos += [v for v in pedida.result() if v["duration"]]
+                bien = True
+            except Exception as error:
+                fallo = error
+    if fallo and not bien:
+        raise fallo
+    return videos
+
+
 def busca(artista: str, titulo: str, segundos: float | None = None, texto: str = "") -> list[dict]:
     """Los candidatos, el mejor primero. Con `texto` se busca eso, pero se sigue
     comparando la duracion con la de la cancion."""
@@ -132,14 +153,21 @@ def busca(artista: str, titulo: str, segundos: float | None = None, texto: str =
     pregunta = texto or consulta(artista, titulo)
     if not pregunta:
         return []
-    videos = {v["video_id"]: v for v in buscador.busca_libre(pregunta, CUANTAS) if v["duration"]}
-    notas = {i: puntua(v, trozos, segundos) for i, v in videos.items()}
-    if not texto and len(trozos) > 1 and not any(es == "si" for _, es in notas.values()):
-        # Con el artista mal puesto no sale nada bueno: se prueba sin el.
-        for v in buscador.busca_libre(consulta("", trozos[-1]), CUANTAS):
-            if v["duration"] and v["video_id"] not in videos:
+    exactas = [_al_pie_de_la_letra(consulta("", pregunta).split())]
+    if not texto:
+        exactas.append(_al_pie_de_la_letra([consulta("", t) for t in trozos]))
+    videos, notas = {}, {}
+
+    def mete(hallados: list[dict]) -> None:
+        for v in hallados:
+            if v["video_id"] not in videos:
                 videos[v["video_id"]] = v
                 notas[v["video_id"]] = puntua(v, trozos, segundos)
+
+    mete(_pide([pregunta, *exactas] if texto else [pregunta]))
+    if not texto and not any(es == "si" for _, es in notas.values()):
+        # Sin el artista, por si esta mal puesto, y sin que YouTube corrija nada.
+        mete(_pide([consulta("", trozos[-1]), *exactas]))
     orden = sorted(videos, key=lambda i: notas[i][0], reverse=True)[:CUANTAS]
     with ThreadPoolExecutor(max_workers=8) as pool:
         mueven = dict(zip(orden, pool.map(se_mueve, orden)))
