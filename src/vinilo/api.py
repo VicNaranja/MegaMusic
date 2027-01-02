@@ -191,6 +191,7 @@ class SettingsRequest(BaseModel):
     listas_filas: bool | None = None  # mis listas en filas, y no con las caratulas en grande
     calidad_tele: int | None = None  # la altura del video en el Chromecast
     video: bool | None = None  # ver en la cola el video de lo que suena
+    video_grande: bool | None = None  # y llenando la ventana, cuando es estrecha
 
 
 class MoveRequest(BaseModel):
@@ -910,6 +911,7 @@ async def lee_listas() -> dict:
             "mix": ajustes.get("mix") is True, "aleatorio": ajustes.get("aleatorio") is True,
             "anchos": ajustes.get("anchos") or {}, "letra": ajustes.get("letra") or 1,
             "velocidad": ajustes.get("velocidad") or 1, "video": ajustes.get("video") is True,
+            "video_grande": ajustes.get("video_grande") is True,
             "en_musica": mis_listas.en_musica(), "escuchar": escuchar.todo()}
 
 

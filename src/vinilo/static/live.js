@@ -279,14 +279,7 @@
     adelanta();
   }
 
-  function aSuAire(canciones) {
-    const sale = [...canciones];
-    if (aleatorio) for (let i = sale.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [sale[i], sale[j]] = [sale[j], sale[i]];
-    }
-    return sale;
-  }
+  const aSuAire = canciones => aleatorio ? barajadas(canciones) : canciones;
 
   /* Baraja lo que queda por sonar, o lo devuelve a como estaba. Ni la que suena ni
    * las que ya han sonado se mueven. */
@@ -616,7 +609,10 @@
 
   let verVideo = false;
   let cine = false;       // llenando la app
+  let enGrande = false;   // con la ventana estrecha: cada video se abre ya llenandola
   const caja = $("live-imagen");
+  // Cogidos ya: al repintar la cola la caja se descuelga, y `$` no los encontraria.
+  const [botonAmplia, botonCierra] = ["live-amplia", "live-sin-video"].map($);
   const ponImagen = sigueImagen(audio, caja);
   const tieneImagen = c => porPartes && !c.audio && !delDisco(c) && !c.error && !audio.aparato;   // si no, ya se ve en la tele
 
@@ -628,12 +624,13 @@
       && (!estrecha.matches || entero || cine || pagina === "cola")   // en otra pestana no se ve
       && (cargando || audio.cargada)
       && $("live-cola").querySelector(".tema-live.suena-ahora");
+    if (!fila && cine) return ponCine(false);   // que vuelve a pasar por aqui
     if (!fila) caja.remove();
     else {
       const tras = entero && estrecha.matches && !cine ? $("live-portada") : fila;
       if (tras.nextElementSibling !== caja) tras.after(caja);
     }
-    if (!fila && cine) ponCine(false);
+    if (fila && !cine && enGrande && entero && estrecha.matches) return ponCine(true);
     // Mientras carga el sonido no hay a que ir a la par.
     ponImagen(fila && !cargando && c.video_id ? c.video_id : "", cine ? 720 : 480);
     if (fila && cargando) caja.classList.add("cargando");
@@ -659,15 +656,24 @@
     cine = si;
     $("live").classList.toggle("cine", si);
     marcaAbierto();
-    $("live-amplia").hidden = si;
-    $("live-sin-video").innerHTML = si ? icono("reduce") : "✕";
-    $("live-sin-video").title = si ? "Volver a la cola (Esc)" : "Cerrar el vídeo";
-    $("live-sin-video").setAttribute("aria-label", si ? "Volver a la cola" : "Cerrar el vídeo");
+    botonAmplia.hidden = si;
+    botonCierra.innerHTML = si ? icono("reduce") : "✕";
+    botonCierra.title = si ? "Volver a la cola (Esc)" : "Cerrar el vídeo";
+    botonCierra.setAttribute("aria-label", si ? "Volver a la cola" : "Cerrar el vídeo");
     if (!$("live-menu").hidden) cierraMenu();
     document.activeElement?.blur();   // para que el espacio pause y no pulse un boton
     despierta();
     pintaImagen();
     if (!si) enfocaActual();
+  }
+
+  /* Lo pide el usuario. En la ventana estrecha se queda asi para los siguientes. */
+  function amplia(si) {
+    if (estrecha.matches && enGrande !== si) {
+      enGrande = si;
+      guardaAjustes({ video_grande: si }).catch(() => {});
+    }
+    ponCine(si);
   }
 
   // -- la ventana estrecha: una cosa cada vez, como en el movil ---------------------
@@ -729,7 +735,7 @@
     } else ponPagina(cual);
   };
   $("live-entero").onclick = () => { ponEntero(true); $("live-baja").focus(); };
-  $("live-baja").onclick = () => { ponEntero(false); $("live-entero").focus(); };
+  $("live-baja").onclick = () => { ponEntero(false); ponCine(false); $("live-entero").focus(); };
   document.addEventListener("keydown", e => {
     if (!entero || !estrecha.matches || cine || !["Escape", "Backspace"].includes(e.key)) return;
     if (!$("live-menu").hidden || document.querySelector("dialog[open]")) return;
@@ -2186,13 +2192,13 @@
   $("live-amplia").innerHTML = icono("amplia");
   $("live-amplia").title = "Ver en grande";
   $("live-amplia").setAttribute("aria-label", "Ver en grande");
-  $("live-amplia").onclick = () => ponCine(true);
-  $("live-sin-video").onclick = () => cine ? ponCine(false) : ponVideo(false);
+  $("live-amplia").onclick = () => amplia(true);
+  $("live-sin-video").onclick = () => cine ? amplia(false) : ponVideo(false);
   // Con doble clic se agranda o vuelve a la cola, salvo que empezara en un boton:
   // el segundo clic cae ya sobre el video y lo desharia.
   let enBoton = false;
   caja.addEventListener("click", e => { if (e.detail === 1) enBoton = Boolean(e.target.closest("button")); }, true);
-  caja.ondblclick = () => { if (!enBoton) ponCine(!cine); };
+  caja.ondblclick = () => { if (!enBoton) amplia(!cine); };
   ["pointermove", "pointerdown", "keydown"].forEach(e => document.addEventListener(e, () => { if (cine) despierta(); }));
   audio.addEventListener("pause", despierta);
   audio.addEventListener("play", despierta);
@@ -2202,7 +2208,7 @@
     if (e.target.closest("input:not([type=range])")) return;
     e.preventDefault();
     e.stopImmediatePropagation();   // que el retroceso no mueva lo que hay detras
-    ponCine(false);
+    amplia(false);
   }, true);
 
   // -- en la tele ----------------------------------------------------------------------
@@ -2522,7 +2528,7 @@
       d.en_musica.forEach(c => enMusica.set(c.clave, { como: "hecho" }));
       escucha.recibe(d.escuchar);
       abc = d.abc; filas = d.filas; recibe(d); seguir = $("live-seguir").checked = d.seguir; mix = d.mix; pintaMix(); aleatorio = d.aleatorio; pintaAleatorio(); anchos = d.anchos; aplicaAnchos(); ponLetra(d.letra); velocidad = d.velocidad;
-      verVideo = d.video; pintaCola();
+      verVideo = d.video; enGrande = d.video_grande; pintaCola();
       return fetch("/api/live/cola").then(r => r.ok ? r.json() : {}).then(recupera, () => {});
     })
     .catch(() => avisaLive("No he podido leer tus listas", true));

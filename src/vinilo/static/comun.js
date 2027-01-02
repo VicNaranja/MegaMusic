@@ -151,6 +151,15 @@ const TANDA = 10;
 const llano = s => (s || "").normalize("NFD").toLowerCase().replace(/[(\[].*?[)\]]/g, "")
   .replace(/[^a-z0-9ñ]+/g, " ").trim();
 
+function barajadas(canciones) {
+  const sale = [...canciones];
+  for (let i = sale.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [sale[i], sale[j]] = [sale[j], sale[i]];
+  }
+  return sale;
+}
+
 /* Las que no estan ya en la cola. La misma cancion vuelve en otros videos: la
  * letra, el directo de la tele... */
 function sinRepetir(todas, cola) {

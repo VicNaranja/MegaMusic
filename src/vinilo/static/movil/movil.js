@@ -12,6 +12,8 @@
   let arrastrando = false;
   let alargando = null;
   let seguir = false;
+  let aleatorio = false;
+  let enOrden = [];            // en aleatorio, lo que viene tal como estaba sin barajar
   let desdeDonde = 0;          // segundo por el que seguir al cargar
   let tele = null;             // lo ultimo que se sabe de ella, mientras suena alli
 
@@ -310,11 +312,42 @@
     if (tele) return mete(canciones, "ya");
     const entran = buenas(canciones);
     if (!entran.length) return;
-    cola.splice(actual + 1, 0, ...entran);
+    enOrden.unshift(...entran);
+    cola.splice(actual + 1, 0, ...aSuAire(entran));
     suena(actual + 1);
   }
-  function anade(canciones) { if (tele) return mete(canciones, "final"); cola.push(...buenas(canciones)); pintaTodo(); adelanta(); }
-  function aContinuacion(c) { if (tele) return mete([c], "luego"); cola.splice(actual + 1, 0, ...buenas([c])); pintaTodo(); adelanta(); }
+  function anade(canciones) {
+    if (tele) return mete(canciones, "final");
+    const entran = buenas(canciones);
+    enOrden.push(...entran);
+    cola.push(...aSuAire(entran));
+    pintaTodo();
+    adelanta();
+  }
+  function aContinuacion(c) {
+    if (tele) return mete([c], "luego");
+    const entran = buenas([c]);
+    enOrden.unshift(...entran);
+    cola.splice(actual + 1, 0, ...entran);
+    pintaTodo();
+    adelanta();
+  }
+
+  const aSuAire = canciones => aleatorio ? barajadas(canciones) : canciones;
+
+  /* Baraja lo que queda por sonar, o lo devuelve a como estaba, igual que en el Mac. */
+  function ponAleatorio(si) {
+    if (tele) return haz("aleatorio", { valor: Number(si) });
+    const quedan = cola.slice(actual + 1);
+    aleatorio = si;
+    if (si) enOrden = quedan;
+    const faltan = new Set(quedan);
+    const suOrden = enOrden.filter(c => faltan.delete(c));
+    cola = [...cola.slice(0, actual + 1), ...(si ? aSuAire(quedan) : [...suOrden, ...faltan])];
+    pintaTodo();
+    adelanta();
+  }
+  const suSitio = () => aleatorio ? enOrden.map(c => cola.indexOf(c, actual + 1)).filter(i => i >= 0) : [];
 
   function quita(id) {
     if (tele) return haz("quita", { id });
@@ -349,7 +382,7 @@
   function recuerda() {
     try {
       const t = acabada ? 0 : porDonde();
-      localStorage.setItem(CAJON, JSON.stringify({ cola: cola.map(c => ficha(c)), actual, acabada, seguir, velocidad, verVideo, t,
+      localStorage.setItem(CAJON, JSON.stringify({ cola: cola.map(c => ficha(c)), actual, acabada, seguir, velocidad, verVideo, enGrande, t, aleatorio, orden: suSitio(),
         enTele: tele?.cola || enTele }));
     } catch { /* sin sitio: se pierde la cola al cerrar y nada mas */ }
   }
@@ -359,7 +392,8 @@
       if (!g) return;
       cola = g.cola.map(nueva);
       actual = Math.min(g.actual, cola.length - 1);
-      ({ acabada, seguir, velocidad = 1, verVideo = false } = g);
+      ({ acabada, seguir, velocidad = 1, verVideo = false, enGrande = false, aleatorio = false } = g);
+      enOrden = (g.orden || []).map(i => cola[i]).filter(Boolean);
       desdeDonde = g.t || 0;
       enTele = g.enTele || "";
     } catch { cola = []; actual = -1; }
@@ -378,14 +412,19 @@
     ? tele.t + (tele.anda ? (performance.now() - tele.cuando) / 1000 * tele.ritmo : 0)
     : cargando || !audio.hasAttribute("src") ? desdeDonde : audio.currentTime;
 
+  function suCola(d) {
+    cola = d.canciones.map(c => ({ ...c, lista: null }));
+    enOrden = d.orden.map(id => cola.find(c => c.id === id)).filter(Boolean);
+  }
+
   function recibeTele(d) {
     if (!d.aparato) return dejaLaTele(d);
     const antes = tele;
     tele = { ...d, cuando: performance.now() };
     enTele = "";
-    if (d.canciones) { cola = d.canciones.map(c => ({ ...c, lista: null })); delete tele.canciones; }
+    if (d.canciones) { suCola(d); delete tele.canciones; }
     const otra = !antes || d.canciones || antes.actual !== d.actual || antes.acabada !== d.acabada || antes.parada !== d.parada;
-    ({ actual, acabada, cargando, seguir, velocidad } = d);
+    ({ actual, acabada, cargando, seguir, velocidad, aleatorio } = d);
     $("seguir").checked = seguir;
     if (otra) pintaTodo(); else pintaReproductor();
     vigila();
@@ -432,8 +471,8 @@
     tele = null;
     enTele = "";
     clearTimeout(relojTele);
-    if (d.canciones) cola = d.canciones.map(c => ({ ...c, lista: null }));
-    if (d.cola) ({ actual, acabada, seguir, velocidad } = d);
+    if (d.canciones) suCola(d);
+    if (d.cola) ({ actual, acabada, seguir, velocidad, aleatorio } = d);
     siguienteId = Math.max(0, siguienteId, ...cola.map(c => c.id + 1));
     $("seguir").checked = seguir;
     cargando = false;
@@ -458,7 +497,7 @@
 
   async function enviaA(id, quitar = Boolean(tele)) {
     const donde = aparatos.find(a => a.id === id)?.nombre || "la tele";
-    const datos = { id, canciones: cola.map(c => ficha(c, true)), actual, acabada, seguir, velocidad,
+    const datos = { id, canciones: cola.map(c => ficha(c, true)), actual, acabada, seguir, velocidad, aleatorio, orden: suSitio(),
                     t: acabada ? 0 : porDonde(), sonando: tele ? !tele.parada : cargando || !audio.paused, quitar };
     escucha.apunta();
     audio.pause();
@@ -687,6 +726,8 @@
     $("mini-quien").textContent = c?.error || [donde && `En «${donde}»`, c?.artista].filter(Boolean).join(" · ");
     $("en-tele").textContent = donde ? `Suena en «${donde}»` : "";
     $("en-tele").hidden = !donde;
+    $("aleatorio").hidden = Boolean(c) && esLargo(c);
+    $("aleatorio").setAttribute("aria-pressed", aleatorio);
     $("tele").classList.toggle("puesta", Boolean(donde));
     $("tele").setAttribute("aria-label", donde ? `Suena en ${donde}. Cambiar` : "Enviar a la tele");
     $("quien").textContent = c ? [c.artista, c.album].filter(Boolean).join(" · ") : "";
@@ -725,6 +766,7 @@
 
   let verVideo = false;
   let lleno = false;       // ocupando la pantalla
+  let enGrande = false;    // asi lo ha dejado el usuario: cada video se abre ya ocupandola
   let porGirar = false;    // se ha llenado solo, al poner el movil de lado
   let girado = false;      // de lado aunque el movil tenga bloqueado el giro
   const caja = $("imagen");
@@ -737,6 +779,7 @@
     const puede = Boolean(c) && !tele && porPartes && !c.audio && !delDisco(c) && !c.error && !acabada;
     const se = verVideo && puede && (cargando || audio.hasAttribute("src"));
     if (!se && lleno) ponLleno(false);
+    if (se && !lleno && enGrande && $("grande").open) return ponLleno(true);
     $("portada").hidden = se;
     $("ver-video").hidden = se || !puede;
     $("escena").classList.toggle("con-video", se);
@@ -778,6 +821,8 @@
     pintaImagen();
   }
 
+  function amplia(si) { enGrande = si; ponLleno(si); recuerda(); }
+
   function ponVideo(si) { verVideo = si; pintaImagen(); recuerda(); }
 
   $("ver-video").innerHTML = icono("video");
@@ -785,8 +830,8 @@
   $("imagen-gira").innerHTML = icono("gira");
   pintaCierra();
   $("ver-video").onclick = () => ponVideo(true);
-  $("imagen-amplia").onclick = () => ponLleno(true);
-  $("imagen-cierra").onclick = () => lleno ? ponLleno(false) : ponVideo(false);
+  $("imagen-amplia").onclick = () => amplia(true);
+  $("imagen-cierra").onclick = () => lleno ? amplia(false) : ponVideo(false);
   $("imagen-gira").onclick = () => { ponGirado(!girado); ensenaMandos(); };
   $("imagen-play").onclick = () => { alterna(); ensenaMandos(); };
   // Dos toques agrandan o devuelven; uno, en grande, saca o esconde los mandos.
@@ -796,7 +841,7 @@
     if (e.target.closest(".arriba, .abajo")) { ultimoToque = 0; return ensenaMandos(); }
     const doble = e.timeStamp - ultimoToque < 320;
     ultimoToque = doble ? 0 : e.timeStamp;
-    if (doble) ponLleno(!lleno);
+    if (doble) amplia(!lleno);
     else if (lleno) ensenaMandos(caja.classList.contains("sin-mandos"));
   };
   deLado.addEventListener("change", () => {
@@ -1357,6 +1402,9 @@
     recuerda();
     adelanta();
   };
+  $("aleatorio").innerHTML = icono("aleatorio");
+  $("aleatorio").setAttribute("aria-label", "Aleatorio");
+  $("aleatorio").onclick = () => ponAleatorio(!aleatorio);
   $("tele").innerHTML = icono("tele");
   $("tele").onclick = eligeDonde;
 

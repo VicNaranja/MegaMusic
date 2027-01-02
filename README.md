@@ -77,7 +77,7 @@ Es un servidor local en Python (FastAPI) con una interfaz web sin frameworks (HT
 | [`live.py`](src/vinilo/live.py) | Pasa el audio de YouTube al reproductor del modo Live, trozo a trozo. |
 | [`movil.py`](src/vinilo/movil.py) | El acceso desde el iPhone: QR, llaves y las rutas que puede usar. |
 | [`tele.py`](src/vinilo/tele.py) | El Chromecast: lo busca, le pasa lo que suena y cuenta por dónde va. |
-| `mando.py` | La cola que el móvil envía a la tele, llevada por el Mac |
+| [`mando.py`](src/vinilo/mando.py) | La cola que el móvil envía a la tele: la lleva el Mac. |
 | [`archivos.py`](src/vinilo/archivos.py) | Dónde está en el disco cada canción que vino de Música. |
 | [`listas.py`](src/vinilo/listas.py) | Tus listas de Live y lo que ya has enviado a Música. |
 | [`tagger.py`](src/vinilo/tagger.py) | Escribe los tags ID3 y la carátula con mutagen. |

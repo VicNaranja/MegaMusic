@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import random
 import re
 import secrets
 import time
@@ -86,6 +87,8 @@ class Cola:
         self.canciones: list[dict] = []
         self.rev = 1              # cambia con la lista: el movil solo la pide si es otra
         self.ultimo_id = 0
+        self.aleatorio = False
+        self.en_orden: list[dict] = []   # en aleatorio, lo que viene sin barajar
         self.actual = -1
         self.acabada = False
         self.cargando = False
@@ -116,8 +119,10 @@ class Cola:
                 "acabada": self.acabada, "cargando": self.cargando, "parada": self.parada,
                 "anda": self.puesta and not self.cargando and s.como == "sonando",
                 "t": self.va(), "ritmo": s.ritmo, "seguir": self.seguir, "velocidad": self.velocidad,
+                "aleatorio": self.aleatorio,
                 "volumen": s.volumen, "mudo": s.mudo, "alto": s.alto if self.puesta else 0,
-                **({} if rev == self.rev else {"canciones": self.canciones})}
+                **({} if rev == self.rev else {
+                    "canciones": self.canciones, "orden": [c["id"] for c in self.en_orden]})}
 
     def _marca(self, c: dict, **cambios) -> None:
         """Cambia algo de una cancion; si es nuevo, el movil tiene que enterarse."""
@@ -132,6 +137,9 @@ class Cola:
         for c in canciones:
             self.ultimo_id += 1
             nuevas.append({**SUELTA, **c, "id": self.ultimo_id, "error": ""})
+        self.en_orden = self.en_orden + nuevas if sitio is None else nuevas + self.en_orden
+        if self.aleatorio:
+            nuevas = random.sample(nuevas, len(nuevas))
         sitio = len(self.canciones) if sitio is None else sitio
         self.canciones[sitio:sitio] = nuevas
         self.rev += 1
@@ -386,6 +394,20 @@ class Cola:
         if not viva:
             await self._calla_todo()
 
+    def baraja(self, si: bool) -> None:
+        """Lo que queda por sonar, barajado o de vuelta a como estaba."""
+        quedan = self.canciones[self.actual + 1:]
+        self.aleatorio = si
+        if si:
+            self.en_orden = quedan
+            quedan = random.sample(quedan, len(quedan))
+        else:
+            puesto = {c["id"]: i for i, c in enumerate(self.en_orden)}
+            quedan = sorted(quedan, key=lambda c: puesto.get(c["id"], len(puesto)))
+        self.canciones[self.actual + 1:] = quedan
+        self.rev += 1
+        self._adelanta()
+
     def ordena(self, ids: list[int]) -> None:
         """Lo que viene, en ese orden. Lo que no se nombre va detras."""
         puesto = {ident: i for i, ident in enumerate(ids)}
@@ -458,13 +480,15 @@ class EnviaRequest(BaseModel):
     sonando: bool = False
     seguir: bool = False
     velocidad: float = Field(1, ge=.5, le=2)
+    aleatorio: bool = False
+    orden: list[int] = []   # los sitios de `canciones`, sin barajar
     quitar: bool = False    # aunque la este usando otro
 
 
 class HazRequest(BaseModel):
     cola: str
     que: Literal["sigue", "pausa", "siguiente", "previa", "va", "salta", "volumen", "mudo", "ritmo",
-                 "seguir", "mete", "quita", "vacia", "ordena"]
+                 "seguir", "aleatorio", "mete", "quita", "vacia", "ordena"]
     valor: float = 0
     id: int = 0
     ids: list[int] = []
@@ -483,6 +507,9 @@ async def envia(request: EnviaRequest) -> dict:
     s = await tele.abre_sesion(request.id)
     s.cola = cola = Cola(s, request.seguir, request.velocidad)
     cola.mete(canciones)
+    # Ya viene barajada.
+    cola.aleatorio = request.aleatorio
+    cola.en_orden = [cola.canciones[i] for i in request.orden if 0 <= i < len(canciones)]
     if canciones:
         cola.actual = max(-1, min(request.actual, len(canciones) - 1))
         cola.acabada = request.acabada and cola.actual >= 0
@@ -515,6 +542,8 @@ async def haz(request: HazRequest) -> dict:
             await cola.quita(request.id)
         elif que == "ordena":
             cola.ordena(request.ids)
+        elif que == "aleatorio":
+            cola.baraja(bool(valor))
         elif que == "seguir":
             cola.seguir = bool(valor)
             cola._adelanta()

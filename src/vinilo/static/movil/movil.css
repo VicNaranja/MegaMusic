@@ -215,7 +215,7 @@ dialog { color: var(--texto); border: 0; }
   .video-de-pie > :not(.escena) { position: relative; z-index: 6; transition: opacity .2s; }
   .video-de-pie .baja { margin-top: .8rem; }
   .video-de-pie .letras { pointer-events: none; }
-  .video-de-pie .letras p:not(.mal), .video-de-pie .avance div, .video-de-pie .baja { color: #fff; }
+  .video-de-pie .letras p:not(.mal), .video-de-pie .avance div, .video-de-pie .baja, .video-de-pie #aleatorio { color: #fff; }
   .video-de-pie .avance input { --resto: rgba(255,255,255,.35); }
   .video-de-pie .secundario { background: rgba(0,0,0,.45); border-color: rgba(255,255,255,.35); }
   .video-de-pie .imagen .abajo { display: none; }
@@ -241,11 +241,15 @@ dialog { color: var(--texto); border: 0; }
 .avance input, .abajo input { -webkit-appearance: none; appearance: none; width: 100%; height: 32px; margin: 0; background: none; --p: 0%; }
 .avance input::-webkit-slider-runnable-track, .abajo input::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(to right, var(--acento) var(--p), var(--resto, var(--borde)) var(--p)); }
 .avance input::-webkit-slider-thumb, .abajo input::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7.5px; border-radius: 50%; background: #fff; }
-.mandos { display: flex; align-items: center; justify-content: center; gap: 1.8rem; }
+.mandos { position: relative; display: flex; align-items: center; justify-content: center; gap: 1.8rem; }
 .mandos .mando { width: 56px; height: 56px; color: var(--texto); }
 .mandos .mando svg { width: 36px; height: 36px; }
 .mandos .play { width: 72px; height: 72px; border-radius: 50%; color: #1a0c07; background: var(--acento); }
 .mandos.largos { gap: .6rem; }
+.mandos #aleatorio { position: absolute; left: -8px; width: 44px; height: 44px; color: var(--tenue); }
+.mandos #aleatorio svg { width: 24px; height: 24px; fill: currentColor; }
+.mandos #aleatorio[aria-pressed=true], .video-de-pie #aleatorio[aria-pressed=true] { color: var(--acento); }
+@media (max-width: 350px) { .mandos { gap: .4rem; } }
 .mandos .salto { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .avance div { align-items: center; min-height: 44px; }
 .velocidad { min-width: 64px; min-height: 44px; font-size: 15px; font-weight: 600; color: var(--texto); }
