@@ -176,6 +176,20 @@ dialog { color: var(--texto); border: 0; }
 .imagen .abajo input { flex: 1; min-width: 0; }
 .imagen.sin-mandos .arriba, .imagen.sin-mandos .abajo { opacity: 0; pointer-events: none; }
 @media (orientation: portrait) {
+  /* De pie, los mandos de siempre quedan abajo, encima del video. */
+  .video-de-pie .escena { flex: 1; }
+  .video-de-pie .imagen::before {
+    content: ""; position: absolute; z-index: 1; inset: 35% 0 0; pointer-events: none; transition: opacity .2s;
+    background: linear-gradient(transparent, rgba(0,0,0,.55) 40%, rgba(0,0,0,.88));
+  }
+  .video-de-pie > :not(.escena) { position: relative; z-index: 6; transition: opacity .2s; }
+  .video-de-pie .baja { margin-top: .8rem; }
+  .video-de-pie .letras { pointer-events: none; }
+  .video-de-pie .letras p:not(.mal), .video-de-pie .avance div, .video-de-pie .baja { color: #fff; }
+  .video-de-pie .avance input { --resto: rgba(255,255,255,.35); }
+  .video-de-pie .secundario { background: rgba(0,0,0,.45); border-color: rgba(255,255,255,.35); }
+  .video-de-pie .imagen .abajo { display: none; }
+  .video-de-pie.sin-mandos > :not(.escena), .video-de-pie.sin-mandos .imagen::before { opacity: 0; pointer-events: none; }
   /* Tumbado a mano, para quien lleva bloqueado el giro del movil. */
   .imagen.lleno.girado {
     inset: 0 auto auto 100%; width: 100dvh; height: 100dvw; transform: rotate(90deg); transform-origin: 0 0;
@@ -195,7 +209,7 @@ dialog { color: var(--texto); border: 0; }
 .grande .letras .mal { color: var(--error); }
 .avance div { display: flex; justify-content: space-between; font-size: 13px; color: var(--tenue); font-variant-numeric: tabular-nums; }
 .avance input, .abajo input { -webkit-appearance: none; appearance: none; width: 100%; height: 32px; margin: 0; background: none; --p: 0%; }
-.avance input::-webkit-slider-runnable-track, .abajo input::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(to right, var(--acento) var(--p), var(--borde) var(--p)); }
+.avance input::-webkit-slider-runnable-track, .abajo input::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(to right, var(--acento) var(--p), var(--resto, var(--borde)) var(--p)); }
 .avance input::-webkit-slider-thumb, .abajo input::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7.5px; border-radius: 50%; background: #fff; }
 .mandos { display: flex; align-items: center; justify-content: center; gap: 1.8rem; }
 .mandos .mando { width: 56px; height: 56px; color: var(--texto); }

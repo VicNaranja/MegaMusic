@@ -489,6 +489,7 @@
   const caja = $("imagen");
   const ponImagen = sigueImagen(audio, caja);
   const deLado = matchMedia("(orientation: landscape) and (max-height: 500px)");
+  const dePie = matchMedia("(orientation: portrait)");
 
   function pintaImagen() {
     const c = cola[actual];
@@ -511,17 +512,26 @@
   }
 
   let relojMandos = 0;
+  /* De pie, sobre el video quedan los mandos de siempre, y se van solo si se toca.
+   * Tumbado tiene los suyos, que se esconden solos. */
   function ensenaMandos(si = true) {
     clearTimeout(relojMandos);
     caja.classList.toggle("sin-mandos", lleno && !si);
-    if (lleno && si) relojMandos = setTimeout(() => { if (!audio.paused && !moviendo) ensenaMandos(false); }, 3500);
+    $("grande").classList.toggle("sin-mandos", lleno && !si);
+    if (lleno && si && (girado || !dePie.matches)) relojMandos = setTimeout(() => { if (!audio.paused && !moviendo) ensenaMandos(false); }, 3500);
+  }
+
+  function ponGirado(si) {
+    girado = si;
+    caja.classList.toggle("girado", si);
+    $("grande").classList.toggle("video-de-pie", lleno && !si);
   }
 
   function ponLleno(si) {
     lleno = si;
     if (!si) porGirar = girado = false;
     caja.classList.toggle("lleno", si);
-    caja.classList.toggle("girado", girado);
+    ponGirado(girado);
     pintaCierra();
     ensenaMandos();
     pintaImagen();
@@ -536,7 +546,7 @@
   $("ver-video").onclick = () => ponVideo(true);
   $("imagen-amplia").onclick = () => ponLleno(true);
   $("imagen-cierra").onclick = () => lleno ? ponLleno(false) : ponVideo(false);
-  $("imagen-gira").onclick = () => { girado = !girado; caja.classList.toggle("girado", girado); ensenaMandos(); };
+  $("imagen-gira").onclick = () => { ponGirado(!girado); ensenaMandos(); };
   $("imagen-play").onclick = () => { alterna(); ensenaMandos(); };
   // Dos toques agrandan o devuelven; uno, en grande, saca o esconde los mandos.
   let ultimoToque = 0;
@@ -551,6 +561,7 @@
   deLado.addEventListener("change", () => {
     if (deLado.matches && !caja.hidden && $("grande").open && !lleno) { porGirar = true; ponLleno(true); }
     else if (!deLado.matches && porGirar) ponLleno(false);
+    else if (lleno) ensenaMandos();
   });
   $("grande").addEventListener("close", () => { if (lleno) ponLleno(false); else pintaImagen(); });
 
