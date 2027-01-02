@@ -310,12 +310,18 @@
     marcaPagina();
     $("live-cabecera").hidden = !vista;
     if (!vista) {
-      $("live-dudas").hidden = $("live-elegidas").hidden = true;
+      $("live-dudas").hidden = true;
+      pintaElegidas();
       $("live-vuelve").hidden = true;
       $("live-resultados").innerHTML =
         `<div class="vacio">Busca una canción y púlsala: empieza a sonar sin descargarla.</div>`;
       return;
     }
+    pintaCabecera();
+    pintaFilas();
+  }
+
+  function pintaCabecera() {
     const mia = Boolean(vista.lista), { carpeta } = vista;
     $("live-titulo").textContent = vista.titulo;
     $("live-titulo").hidden = false;
@@ -373,7 +379,10 @@
     $("live-filtra").hidden = vista.filtro === undefined;
     if ($("live-filtro").value !== (vista.filtro || "")) $("live-filtro").value = vista.filtro || "";
     $("live-filtro").placeholder = `Buscar en ${vista.titulo}`;
+  }
 
+  function pintaFilas() {
+    const mia = Boolean(vista.lista), { carpeta } = vista;
     if (vista.temas) {
       $("live-resultados").innerHTML = vista.temas.map(([titulo, nombres]) => `
         <h3 class="tramo">${titulo}</h3>
@@ -466,9 +475,11 @@
   }
 
   function ponFiltro(texto) {
+    const escribiendo = vista.filtro !== undefined && texto !== undefined;
     vista.filtro = texto;
     if (texto === undefined) delete vista.filtro;
-    pintaVista();
+    if (escribiendo) { pintaCabecera(); filtraVista(); }   // las filas son las mismas
+    else pintaVista();
     if (texto) $("live-resultados").scrollTop = 0;
   }
   $("live-lupa").innerHTML = icono("lupa");
@@ -1081,6 +1092,7 @@
   function pintaElegidas() {
     const n = elegidas().length;
     $("live-elegidas").hidden = !n;
+    $("live-aviso").classList.toggle("sobre-barra", n > 0);
     $("live-cuantas").textContent = `${n} ${n === 1 ? "seleccionada" : "seleccionadas"}`;
     $("live-elegidas").querySelector("[data-elegidas=saca]").hidden = !vista?.lista;
     $("live-resultados").classList.toggle("con-elegidas", n > 0);

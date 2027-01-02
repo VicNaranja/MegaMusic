@@ -456,7 +456,9 @@
   background: var(--panel-alto); border: 1px solid var(--borde); border-radius: 999px; box-shadow: 0 10px 30px rgba(0,0,0,.6);
 }
 #live-elegidas[hidden] { display: none; }
-body:has(#live-elegidas:not([hidden])) .aviso-live { margin-bottom: 4rem; pointer-events: none; }   /* que no la tape */
+/* Que no tape la barra. Con una clase y no con body:has(): WebKit lo revisaria entero por
+   cada fila que se esconde, y buscar en una lista larga iba a tirones. */
+.aviso-live.sobre-barra { margin-bottom: 4rem; pointer-events: none; }
 #live-elegidas .redondo { margin: 0; flex: none; }
 @container (max-width: 460px) {
   #live-elegidas { gap: .3rem; padding-left: .8rem; font-size: calc(12px * var(--letra)); }
