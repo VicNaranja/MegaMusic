@@ -37,6 +37,7 @@ La app se abre en Live, un reproductor a tres columnas (o a una, como en el móv
 - **Buscar alternativa** (↻ en cada canción de tus listas, de momento en el Mac): busca otros vídeos de la misma canción, los escuchas ahí mismo y el que elijas ocupa su sitio. Sirve cuando no es la buena o la han borrado de YouTube. Si una canción pregunta «¿Es esta?», el ✓ de al lado la da por buena.
 - **Añadir a Música** una canción (♪) o una lista entera: descarga el MP3 con sus tags y lo importa, todo de un clic. Las que ya has mandado quedan marcadas y avisa si vas a repetir.
 - **Relacionadas**: canciones parecidas a la que suena, según el mix de YouTube. Con *Seguir con relacionadas* la cola no se acaba nunca.
+- **Mix**: con el interruptor de la cola, cada canción entra mientras se apaga la anterior, en los 2 últimos segundos. Solo cuando suena en el Mac; los podcasts y los vídeos largos no se mezclan.
 - El ancho de las columnas se cambia arrastrando los separadores, y el tamaño de la letra con Control (o Cmd) y `+`, `-` o `0`.
 
 ### En el iPhone, por la wifi de casa

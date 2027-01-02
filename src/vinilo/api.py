@@ -180,6 +180,7 @@ class SettingsRequest(BaseModel):
     itunes_dir: str | None = None
     # Modo Live: al acabarse la cola, seguir con canciones relacionadas.
     seguir: bool | None = None
+    mix: bool | None = None  # enlazar cada cancion con la siguiente, solo en el Mac
     # Ancho en px de las columnas laterales de Live; {} vuelve a los de fabrica.
     anchos: dict[str, float] | None = None
     letra: float | None = None  # 1 es el tamano normal
@@ -872,7 +873,7 @@ async def lee_listas() -> dict:
     ajustes = config.load_settings()
     return {"listas": mis_listas.todas(), "abc": ajustes.get("listas_abc") is True,
             "filas": ajustes.get("listas_filas") is True, "seguir": ajustes.get("seguir") is True,
-            "anchos": ajustes.get("anchos") or {}, "letra": ajustes.get("letra") or 1,
+            "mix": ajustes.get("mix") is True, "anchos": ajustes.get("anchos") or {}, "letra": ajustes.get("letra") or 1,
             "velocidad": ajustes.get("velocidad") or 1, "video": ajustes.get("video") is True,
             "en_musica": mis_listas.en_musica(), "escuchar": escuchar.todo()}
 

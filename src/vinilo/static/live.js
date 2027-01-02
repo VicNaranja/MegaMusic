@@ -21,6 +21,7 @@
   let arrastrando = false;
   let buscandoMix = false;
   let seguir = false;     // al quedarse la cola sin nada, traer relacionadas
+  let mix = false;        // enlazar cada cancion con la siguiente, sin silencio
   let alargando = null;   // la promesa de traerlas, para no pedirlas dos veces
 
   // Lo que se ve en el centro. `vista.desde` es a donde lleva la flecha de volver.
@@ -168,6 +169,45 @@
     if (audio.paused) return;
     if (c) prepara(c).catch(() => {});  // ya avisara al tocarle
     else if (seguir) alarga();
+  }
+
+  // -- el modo Mix: cada cancion entra mientras se apaga la de antes ---------------
+
+  const MEZCLA = 2;       // segundos que suenan las dos
+  const ARRIMA = 20;      // cuando falta esto se carga la que viene
+  // Ni charlas ni sesiones: su final no es para pisarlo.
+  const seMezcla = c => Boolean(c?.segundos) && !c.audio && !esLargo(c) && !vaPorPartes(c) && c.segundos > 30;
+
+  function queda() {
+    // YouTube redondea al segundo; WebKit es exacto, salvo cuando se cree el doble.
+    const total = largo();
+    return (Math.abs(audio.duration - total) < 5 ? audio.duration : total) - audio.currentTime;
+  }
+
+  const puedeMezclar = () => mix && !audio.aparato && !cargando && !acabada && !audio.paused
+    && seMezcla(cola[actual]) && seMezcla(cola[actual + 1]);
+
+  function miraMezcla() {
+    if (!puedeMezclar() || queda() > ARRIMA) return;
+    audio.arrima(cola[actual + 1]);
+    if (queda() < MEZCLA + .15) mezcla();   // se mira cuatro veces por segundo
+  }
+
+  async function mezcla() {
+    if (!puedeMezclar()) return;
+    const c = cola[actual + 1], segundos = Math.min(MEZCLA, queda());
+    // Si no llega a tiempo, entra al acabar esta, como sin Mix.
+    if (segundos < .4 || !await audio.mezcla(c, segundos)) return;
+    const sitio = cola.indexOf(c);
+    if (sitio < 0) return siguiente();   // la acaban de quitar de la cola
+    turno++;
+    actual = sitio;
+    escucha.empieza(c);
+    desdeDonde = fallos = 0;
+    c.error = "";
+    pintaTodo();
+    enfocaActual();
+    adelanta();
   }
 
   async function relacionadas(c) {
@@ -1288,7 +1328,7 @@
   const buscaOtras = c => abreOtras({ ...c, video_id: c.video_id || cola.find(x => x.clave === c.clave)?.video_id || "" });
 
   const abreOtras = ventanaDeOtras({
-    volumen: () => $("live-audio").muted ? 0 : $("live-audio").volume,
+    volumen: () => audio.volumenDelMac,
     calla() { const sonaba = !audio.paused; audio.pause(); return sonaba; },
     sigue() { if (audio.cargada && audio.paused) audio.play().catch(() => {}); },
     avisa: avisaLive,
@@ -2052,6 +2092,13 @@
     if (!r?.ok) avisaLive("No he podido recordar ese ajuste", true);
   };
 
+  $("live-mix").onchange = async e => {
+    mix = e.target.checked;
+    if (!mix) audio.olvida();
+    const r = await guardaAjustes({ mix }).catch(() => null);
+    if (!r?.ok) avisaLive("No he podido recordar ese ajuste", true);
+  };
+
   // -- el video ------------------------------------------------------------------------
 
   $("live-ver-video").innerHTML = icono("video");
@@ -2228,7 +2275,11 @@
     $("live-mudo").innerHTML = icono(nivel ? "volumen" : "mudo");
     $("live-mudo").setAttribute("aria-label", nivel ? "Silenciar" : "Quitar silencio");
   }
-  $("live-volumen").oninput = e => { audio.muted = false; audio.volume = Number(e.target.value); };
+  $("live-volumen").oninput = e => {
+    const v = Number(e.target.value);   // antes de nada: quitar el silencio repinta la barra
+    audio.muted = false;
+    audio.volume = v;
+  };
   $("live-mudo").onclick = () => {
     if (!audio.muted && audio.volume === 0) audio.volume = 1;
     else audio.muted = !audio.muted;
@@ -2241,6 +2292,7 @@
   audio.addEventListener("ended", () => { if (!cargando) siguiente(); });
   audio.addEventListener("timeupdate", () => {
     pintaAvance();
+    miraMezcla();
     if (Date.now() - ultimaCola > CADA_TANTO) { ultimaCola = Date.now(); recuerda(); }
     // WebKit cree que algunos audios de YouTube duran el doble y seguiria
     // sonando silencio. La duracion buena es la que dice YouTube.
@@ -2262,7 +2314,9 @@
   // Nunca dos cosas a la vez: el MP3 de la cola de descargas calla a Live y al reves.
   document.addEventListener("play", e => {
     if (caja.contains(e.target)) return;   // el video va mudo, a la par del audio
-    document.querySelectorAll("audio").forEach(a => { if (a !== e.target) a.pause(); });
+    document.querySelectorAll("audio").forEach(a => {
+      if (a !== e.target && !(audio.suyo(a) && audio.suyo(e.target))) a.pause();   // las dos de una mezcla
+    });
     if (audio.aparato) audio.pause();
   }, true);
 
@@ -2384,7 +2438,7 @@
     .then(d => {
       d.en_musica.forEach(c => enMusica.set(c.clave, { como: "hecho" }));
       escucha.recibe(d.escuchar);
-      abc = d.abc; filas = d.filas; recibe(d); seguir = $("live-seguir").checked = d.seguir; anchos = d.anchos; aplicaAnchos(); ponLetra(d.letra); velocidad = d.velocidad;
+      abc = d.abc; filas = d.filas; recibe(d); seguir = $("live-seguir").checked = d.seguir; mix = $("live-mix").checked = d.mix; anchos = d.anchos; aplicaAnchos(); ponLetra(d.letra); velocidad = d.velocidad;
       verVideo = d.video; pintaCola();
       return fetch("/api/live/cola").then(r => r.ok ? r.json() : {}).then(recupera, () => {});
     })

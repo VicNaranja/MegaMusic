@@ -9,6 +9,7 @@ function dosSalidas(el) {
   const AVISOS = ["play", "pause", "seeked", "ended", "timeupdate", "error", "volumechange",
     "loadedmetadata", "durationchange", "ratechange"];
   const ANDA = ["sonando", "espera"];
+  const URL_PULSO = URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 40)"]));
 
   let aparato = null;       // el Chromecast; sin el, todo va al <audio>
   let cancion = null, n = 0;
@@ -19,6 +20,11 @@ function dosSalidas(el) {
   let pendientes = 0;       // ordenes sin contestar
   let arranque = null;      // la promesa del play() de lo que esta cargando
   let reloj = 0;
+
+  // Para mezclar hacen falta dos <audio>, y solo en el Mac. En `otro` espera cargada
+  // la que viene; al entrar se cambian los papeles y en el se apaga la que se va.
+  let otro = null, esperando = "";
+  let entrando = false, mezclando = false, nivel = 1, pulso = null;
 
   const pide = async (ruta, datos) => {
     const r = await fetch(`/api/tele/${ruta}`, {
@@ -71,26 +77,37 @@ function dosSalidas(el) {
     }
     set defaultPlaybackRate(v) { el.defaultPlaybackRate = v; }
 
-    get volume() { return aparato ? volumen : el.volume; }
+    get volume() { return aparato ? volumen : mezclando ? nivel : el.volume; }
     set volume(v) {
-      if (!aparato) { el.volume = v; return; }
+      if (!aparato) {
+        if (!mezclando) el.volume = v;
+        else { nivel = v; this.di("volumechange"); }   // lo aplica la mezcla
+        return;
+      }
       volumen = v;
       this.di("volumechange");
       mandaVolumen({ volumen: v });
     }
     get muted() { return aparato ? mudo : el.muted; }
     set muted(si) {
-      if (!aparato) { el.muted = si; return; }
+      if (!aparato) {
+        el.muted = si;
+        if (mezclando) { otro.muted = si; this.di("volumechange"); }
+        return;
+      }
       if (mudo === si) return;
       mudo = si;
       this.di("volumechange");
       mandaVolumen({ mudo: si });
     }
 
+    /* A cuanto suena el Mac, aunque ahora suene la tele. */
+    get volumenDelMac() { return el.muted ? 0 : mezclando ? nivel : el.volume; }
+
     /* Prepara una cancion para el play(). El segundo solo hace falta para la tele:
      * al <audio> se le dice cuando ya sabe lo que dura. */
     carga(c, desde) {
-      if (!aparato) { el.src = c.audio || `/${audioDe(c)}`; return; }
+      if (!aparato) { olvida(); el.src = c.audio || `/${audioDe(c)}`; return; }
       n++;
       cancion = c;
       puesta = porPoner = true;
@@ -104,7 +121,7 @@ function dosSalidas(el) {
     get cargada() { return aparato ? puesta : el.hasAttribute("src"); }
     /* Deja de tener nada puesto. */
     vacia() {
-      if (!aparato) { el.removeAttribute("src"); el.load(); return; }
+      if (!aparato) { olvida(); descarga(el); return; }
       if (puesta && !porPoner) pide("manda", { que: "quita" }).catch(() => {});
       suelta();
     }
@@ -125,13 +142,66 @@ function dosSalidas(el) {
     }
 
     pause() {
-      if (!aparato) { el.pause(); return; }
+      if (!aparato) { olvida(); el.pause(); return; }
       corta();
       if (parada) return;
       const sonaba = puesta && ANDA.includes(como);
       para(true);
       if (sonaba) ordena("pausa");
     }
+
+    // -- mezclar una cancion con la siguiente -----------------------------------
+
+    /* Si ese <audio> es uno de los dos de aqui. */
+    suyo(a) { return a === el || a === otro; }
+
+    /* Va cargando la que viene, para que pueda entrar en el momento justo. */
+    arrima(c) {
+      if (aparato || entrando || mezclando || esperando === audioDe(c)) return;
+      if (!otro) {
+        otro = document.createElement("audio");
+        otro.preload = "auto";
+        el.after(otro);
+        atiende(otro);
+      }
+      esperando = audioDe(c);
+      otro.src = `/${esperando}`;
+      otro.defaultPlaybackRate = otro.playbackRate = 1;
+    }
+
+    /* Mete la que esperaba mientras se va la que suena. Dice si ha podido: si no,
+     * todo sigue como estaba. */
+    async mezcla(c, segundos) {
+      if (aparato || entrando || mezclando || el.paused) return false;
+      if (esperando !== audioDe(c) || otro.readyState < 3) return false;
+      entrando = true;
+      otro.muted = el.muted;
+      otro.volume = 0;
+      try { await otro.play(); } catch { olvida(); }
+      // Mientras arrancaba se ha podido pausar o poner otra cosa, y eso la suelta.
+      if (!entrando) return false;
+      nivel = el.volume;
+      [el, otro] = [otro, el];
+      entrando = false;
+      mezclando = true;
+      esperando = "";
+      const empezo = performance.now();
+      // Con la ventana escondida, los relojes de la pagina van a uno por segundo y
+      // se oirian los escalones. Los de un Worker, no.
+      pulso = new Worker(URL_PULSO);
+      pulso.onmessage = () => {
+        if (!mezclando) return;
+        // Con seno y coseno no se nota un bajon a mitad, como si bajaran en recta.
+        const va = Math.min(1, (performance.now() - empezo) / 1000 / segundos) * Math.PI / 2;
+        el.volume = nivel * Math.sin(va);
+        otro.volume = nivel * Math.max(0, Math.cos(va));
+        if (va === Math.PI / 2) olvida();
+      };
+      return true;
+    }
+
+    /* Deja solo lo que esta puesto: corta la mezcla y suelta la que esperaba. */
+    olvida() { olvida(); }
 
     // -- cambiar de salida ------------------------------------------------------
 
@@ -142,9 +212,8 @@ function dosSalidas(el) {
       suelta();
       ({ volumen, mudo } = estado);
       ritmoPedido = 1;
-      el.pause();
-      el.removeAttribute("src");
-      el.load();
+      olvida();
+      descarga(el);
       clearInterval(reloj);
       reloj = setInterval(() => { if (!parada) this.di("timeupdate"); }, 500);
       this.di("volumechange");
@@ -197,7 +266,28 @@ function dosSalidas(el) {
     }
   }();
 
-  AVISOS.forEach(tipo => el.addEventListener(tipo, () => { if (!aparato) s.di(tipo); }));
+  function atiende(a) {
+    AVISOS.forEach(tipo => a.addEventListener(tipo, () => {
+      if (aparato || a !== el || mezclando && tipo === "volumechange") return;
+      s.di(tipo);
+    }));
+  }
+  atiende(el);
+
+  function descarga(a) {
+    a.pause();
+    a.removeAttribute("src");
+    a.load();
+  }
+
+  function olvida() {
+    pulso?.terminate();
+    pulso = null;
+    if (mezclando) el.volume = nivel;
+    if (esperando || mezclando) descarga(otro);
+    entrando = mezclando = false;
+    esperando = "";
+  }
 
   function para(si) {
     if (parada === si) return;
