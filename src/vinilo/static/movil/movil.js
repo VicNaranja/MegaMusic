@@ -603,16 +603,18 @@
   const alPintar = {};
   function pintaVista(cual) {
     const caja = $(`ver-${cual}`), alto = caja.scrollTop, v = vistas[cual], que = v?.lista || v?.carpeta || v?.titulo;
-    rehazVista(cual);
+    rehazVista(cual, que === alPintar[cual]);
     caja.scrollTop = que === alPintar[cual] ? alto : 0;
     alPintar[cual] = que;
   }
 
-  function rehazVista(cual) {
+  function rehazVista(cual, misma) {
     const caja = $(`ver-${cual}`), v = vistas[cual];
+    // Mis listas se releen cada vez que se entra: lo que siga igual no se toca.
+    const pon = html => { if (misma && cual === "mias") repinta(caja, html); else caja.innerHTML = html; };
     if (!v) {
-      caja.innerHTML = cual === "mias" ? portadaMias()
-        : `<div class="vacio">Busca una canción y tócala: suena desde tu Mac.</div>`;
+      pon(cual === "mias" ? portadaMias()
+        : `<div class="vacio">Busca una canción y tócala: suena desde tu Mac.</div>`);
       return;
     }
     if (v.temas) {
@@ -635,7 +637,7 @@
     const lupa = !conLupa ? "" : `<button class="mando" data-lupa aria-label="Buscar aquí dentro" aria-expanded="${v.filtro !== undefined}">${icono("lupa")}</button>`;
     const mas = lupa + (v.lista || v.carpeta ? `<button class="mando" data-opciones aria-label="Opciones de ${v.carpeta ? "la carpeta" : "la lista"}">⋯</button>`
       : v.fuente ? `<button class="secundario" data-sigue aria-pressed="${v.sigue}">${v.sigue ? "✓ Siguiendo" : "Seguir"}</button>` : "");
-    caja.innerHTML = cabeza(v, mas) + (v.filtro === undefined ? "" : `<div class="filtra">
+    pon(cabeza(v, mas) + (v.filtro === undefined ? "" : `<div class="filtra">
         <input type="search" data-filtro value="${escapa(v.filtro)}" placeholder="Buscar en ${escapa(v.titulo)}"
           aria-label="Buscar aquí dentro" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></div>`) + (v.consulta ? `<div class="acciones">
         <button class="secundario" data-orden aria-pressed="${porFecha}">Más recientes</button>
@@ -653,7 +655,7 @@
       })).join("") || (v.carpeta ? "" : `<div class="vacio">${v.escuchar
         ? NADA_QUE_ESCUCHAR : v.largos ? SIN_LARGOS(v) : v.fuente ? "No tiene nada que se pueda escuchar aquí." : v.lista
         ? "Esta lista está vacía. Guarda canciones en ella con el botón ⋯." : "No he encontrado canciones."}</div>`)) + `</div>` +
-      (v.hasta ? `<div class="acciones"><button class="secundario" data-mas-videos>Ver más</button></div>` : "");
+      (v.hasta ? `<div class="acciones"><button class="secundario" data-mas-videos>Ver más</button></div>` : ""));
     pintaPuntos(escucha.de);
     filtraVista(cual);
   }
@@ -680,7 +682,7 @@
     if (!n && !listas) canciones.insertAdjacentHTML("beforeend", `<div class="vacio sin-nada">No hay nada con «${escapa(texto)}».</div>`);
   }
 
-  const entrada = (dato, portada, titulo, cuantos, clase = "") => `<div class="fila ${clase}"><button class="pulsa" ${dato}>
+  const entrada = (dato, portada, titulo, cuantos, clase = "") => `<div class="fila ${clase}" data-fila="${escapa(dato)}"><button class="pulsa" ${dato}>
       ${portada}
       <span class="letras"><span class="tema">${escapa(titulo)}</span><span class="quien">${cuantos}</span></span></button></div>`;
   const entradaMia = l => entrada(`data-mia="${l.id}"`, caratula(mias, l, filas ? 180 : 500), l.nombre, l.carpeta
@@ -1287,7 +1289,7 @@
         JSON.stringify(vistaDeMia(mias, mia, abc)?.canciones) === JSON.stringify(v.canciones)) return;
     if (mia) vistas.mias = alDiaMia(v);
     const buscando = !v && document.activeElement?.matches("[data-busca-lista]");
-    if (buscando) $("ver-mias").querySelector("[data-las-mias]").innerHTML = lasMias();
+    if (buscando) repinta($("ver-mias").querySelector("[data-las-mias]"), lasMias());
     else if (!v || mia) pintaVista("mias");
   }
   const lee = () => pide("api/live/listas").then(recibe).catch(() => {});   // el corte ya se avisa arriba
