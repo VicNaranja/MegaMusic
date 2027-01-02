@@ -233,6 +233,49 @@ function buscaMias(mias, texto, abc, artistas) {
 }
 const pasaCancion = (texto, c) => filtro(texto)(c.titulo, c.artista, c.album);
 
+// -- repintar solo lo que cambia ----------------------------------------------------
+
+/* Como `caja.innerHTML = html`, pero dejando en su sitio lo que ya estaba igual: si se
+ * rehacen todas las filas, las caratulas se cargan otra vez y se ve un parpadeo. */
+function repinta(caja, html) {
+  const nueva = document.createElement("template");   // aqui dentro no se carga nada
+  nueva.innerHTML = html;
+  igualaHijos(caja, nueva.content);
+}
+
+const claveDeFila = n => n.dataset && (n.dataset.clave || n.dataset.fila || n.dataset.deCarpeta);
+
+function iguala(vivo, nuevo) {
+  if (vivo.isEqualNode(nuevo)) return;
+  for (const { name } of [...vivo.attributes]) if (!nuevo.hasAttribute(name)) vivo.removeAttribute(name);
+  for (const { name, value } of nuevo.attributes) if (vivo.getAttribute(name) !== value) vivo.setAttribute(name, value);
+  igualaHijos(vivo, nuevo);
+}
+
+function igualaHijos(vivo, nuevo) {
+  const vienen = new Set([...nuevo.children].map(claveDeFila)), filas = new Map();
+  for (const f of [...vivo.children]) {
+    const clave = claveDeFila(f);
+    if (!clave) continue;
+    if (!vienen.has(clave) || filas.has(clave)) f.remove();
+    else filas.set(clave, f);
+  }
+  let sitio = vivo.firstChild;
+  const quita = () => { const n = sitio; sitio = n.nextSibling; n.remove(); };
+  for (const n of [...nuevo.childNodes]) {
+    const clave = claveDeFila(n);
+    while (clave && sitio && !claveDeFila(sitio)) quita();   // asi las filas que siguen no se mueven
+    const v = clave ? filas.get(clave) : sitio && !claveDeFila(sitio) ? sitio : null;
+    filas.delete(clave);
+    if (!v || v.nodeName !== n.nodeName) { vivo.insertBefore(n, sitio); continue; }
+    if (v === sitio) sitio = v.nextSibling;
+    else vivo.insertBefore(v, sitio);
+    if (v.nodeType === Node.ELEMENT_NODE) iguala(v, n);
+    else if (v.data !== n.data) v.data = n.data;
+  }
+  while (sitio) quita();
+}
+
 // -- arrastrar filas para ordenarlas ---------------------------------------------
 
 /* Con eventos de puntero y no con el arrastre de HTML5: asi funciona igual en el

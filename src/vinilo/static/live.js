@@ -396,7 +396,7 @@
           <span class="quien">${cuantas(l.canciones.length)}</span></span>
       </button></div>`).join("") || `<div class="vacio">Esta carpeta está vacía. Arrastra hasta ella
         tus listas<span class="solo-ancha">, o crea una con ＋</span>.</div>`) + "</div>";
-    $("live-resultados").innerHTML = suyas + (vista.canciones.map((c, i) => `
+    repinta($("live-resultados"), suyas + (vista.canciones.map((c, i) => `
       <div class="tema-live ${mia ? "mia" : ""} ${vista.elegidas?.has(c.clave) ? "elegida" : ""} ${c.clave === sonando ? "suena-ahora" : ""}" data-clave="${escapa(c.clave)}">
         ${mia ? asa(c) : ""}
         ${fila(c, { numero: i })}
@@ -417,7 +417,7 @@
         : vista.fuente ? "No tiene nada que se pueda escuchar aquí."
         : mia
         ? "Esta lista está vacía. Guarda canciones en ella desde los resultados o desde la que suena."
-        : "No he encontrado canciones."}</div>`));
+        : "No he encontrado canciones."}</div>`)));
     filtraVista();
     if (vista.hasta) $("live-resultados").insertAdjacentHTML("beforeend",
       `<div class="ver-mas"><button class="secundario" data-mas-videos>Ver más</button></div>`);
@@ -1403,13 +1403,13 @@
     $("live-lupa-mias").setAttribute("aria-expanded", buscaLista !== undefined);
     $("live-filtra-mias").hidden = buscaLista === undefined;
     if (buscado) {
-      $("live-mis-listas").innerHTML = buscaMias(mias, buscado, abc, artistas).map(entrada).join("")
-        || `<div class="vacio">No tienes ninguna lista con «${escapa(buscado)}».</div>`;
+      repinta($("live-mis-listas"), buscaMias(mias, buscado, abc, artistas).map(entrada).join("")
+        || `<div class="vacio">No tienes ninguna lista con «${escapa(buscado)}».</div>`);
       return;
     }
-    $("live-mis-listas").innerHTML = fija + (listasDe(mias, "", abc, artistas).map(entrada).join("") || `<div class="vacio">${artistas
+    repinta($("live-mis-listas"), fija + (listasDe(mias, "", abc, artistas).map(entrada).join("") || `<div class="vacio">${artistas
         ? "Aquí van las listas de tus artistas, aparte de las demás. Crea una con ＋, o trae una de Mis listas arrastrándola hasta el título."
-        : "Todavía no tienes ninguna. Crea una, o guarda una canción desde los resultados."}</div>`);
+        : "Todavía no tienes ninguna. Crea una, o guarda una canción desde los resultados."}</div>`));
   }
 
   /* Todo cambio devuelve las listas como han quedado: esa es la verdad. */
