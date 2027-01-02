@@ -1117,7 +1117,7 @@
   $("live-resultados").addEventListener("dragstart", e => e.preventDefault());
   $("live-resultados").addEventListener("pointerdown", e => {
     const fila = e.target.closest("[data-clave]");
-    if (!fila || e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey || estrecha.matches || !e.target.closest(".pulsa")) return;
+    if (!fila || e.button !== 0 || e.metaKey || e.ctrlKey || estrecha.matches || !e.target.closest(".pulsa")) return;
     const { clave } = fila.dataset, desde = vista.lista, estaba = artistas, sombra = document.createElement("div");
     const canciones = vista.elegidas?.has(clave) ? elegidas() : vista.canciones.filter(c => c.clave === clave).slice(0, 1);
     const sobreTitulo = alPararse("#live-seccion", () => ponSeccion(!artistas));
@@ -1126,16 +1126,23 @@
     });
     let va = null;
 
+    // De una lista mia se va a la otra; con ⇧ o ⌥, o desde cualquier otro sitio, se copia.
+    const copia = ev => !desde || ev.shiftKey || ev.altKey;
+    const rotula = ev => {
+      const que = canciones.length === 1 ? canciones[0].titulo : cuantas(canciones.length);
+      sombra.textContent = desde && copia(ev) ? `＋ Copiar ${que}` : que;
+    };
     const mueve = ev => {
       if (!arrastrando) {
         if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 6) return;   // aun puede ser un clic
         arrastrando = true;
+        getSelection().removeAllRanges();   // con ⇧ se selecciona texto al pulsar
         $("live-resultados").setPointerCapture(e.pointerId);   // lo de debajo del raton se puede repintar a medias
         sombra.className = "sombra-lista";
-        sombra.textContent = canciones.length === 1 ? canciones[0].titulo : cuantas(canciones.length);
         document.body.append(sombra);
         document.body.classList.add("arrastra-cancion");
       }
+      rotula(ev);
       const caja = $("live-mis-listas"), marco = caja.getBoundingClientRect();
       if (ev.clientX > marco.left && ev.clientX < marco.right) {
         if (ev.clientY > marco.top && ev.clientY < marco.top + 30) caja.scrollTop -= 12;
@@ -1155,6 +1162,7 @@
       removeEventListener("pointerup", suelta);
       removeEventListener("pointercancel", suelta);
       removeEventListener("keydown", tecla, true);
+      removeEventListener("keyup", tecla, true);
       if (!arrastrando) return;
       if (ev.type === "pointerup") mueve(ev);   // la carpeta se ha podido abrir con el raton quieto
       arrastrando = false;
@@ -1167,18 +1175,19 @@
       pintaMias();
       pintaCola();   // lo que haya cambiado mientras tanto
       if (ev.type !== "pointerup" || !va) return;
-      // De una lista mia se va a la otra; con ⌥, o desde cualquier otro sitio, se copia.
-      const pasa = desde && !ev.altKey, { id, nombre } = va, una = canciones.length === 1;
+      const pasa = !copia(ev), { id, nombre } = va, una = canciones.length === 1;
       const d = pasa ? await cambiaLista(id, "traer", { desde, claves: canciones.map(c => c.clave) })
         : await cambiaLista(id, "anadir", { canciones: canciones.filter(c => !c.sinVideo || c.original).map(c => ficha(c)) });
       if (!d) return;
       if (vista?.elegidas?.size) elige([]);
       avisaLive(pasa ? `${una ? `«${canciones[0].titulo}» está` : `${cuantas(canciones.length)} están`} ahora en «${nombre}»`
         : !d.resultado ? `${una ? "Ya estaba" : "Ya estaban todas"} en «${nombre}»`
-        : una ? `Guardada en «${nombre}»` : `${cuantas(d.resultado)} en «${nombre}»`);
+        : una ? `${desde ? "Copiada" : "Guardada"} en «${nombre}»` : `${cuantas(d.resultado)}${desde ? " más" : ""} en «${nombre}»`);
     };
     const tecla = ev => {
-      if (ev.key !== "Escape" || !arrastrando) return;
+      if (!arrastrando) return;
+      if (ev.key === "Shift" || ev.key === "Alt") return rotula(ev);   // se puede pulsar con el raton quieto
+      if (ev.key !== "Escape" || ev.type !== "keydown") return;
       ev.preventDefault();
       ev.stopImmediatePropagation();
       suelta(ev);
@@ -1187,6 +1196,7 @@
     addEventListener("pointerup", suelta);
     addEventListener("pointercancel", suelta);
     addEventListener("keydown", tecla, true);
+    addEventListener("keyup", tecla, true);
   });
 
   $("live-resultados").onclick = async e => {
