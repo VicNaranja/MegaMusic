@@ -1,4 +1,4 @@
-"""Live en el movil, a traves de la wifi de casa.
+"""Live en el movil, a traves de la wifi de casa o de Tailscale.
 
 El servidor de siempre solo atiende al propio Mac, y asi tiene que seguir: puede
 borrar ficheros y abrir carpetas. Para el movil se levanta otro aparte, apagado
@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -386,6 +387,7 @@ class ActivarRequest(BaseModel):
 
 class CodigoRequest(BaseModel):
     por_ip: bool = False
+    fuera: bool = False   # por Tailscale, que llega tambien fuera de casa
 
 
 class OlvidarRequest(BaseModel):
@@ -402,16 +404,41 @@ def _maquina() -> str:
     return socket.gethostname()
 
 
-def _ip() -> str:
+def _ip(hacia: str = "192.0.2.1") -> str:
     """La direccion del Mac en la wifi, para redes que no entienden los `.local`."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.connect(("192.0.2.1", 9))  # UDP: no se envia nada, solo elige la salida
+        s.connect((hacia, 9))  # UDP: no se envia nada, solo elige la salida
         return s.getsockname()[0]
+
+
+REDES_TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
+
+
+def _ip_tailscale() -> str:
+    """La del Mac en Tailscale, o "" si no esta en marcha. Se sabe por la salida
+    que elige hacia su DNS: sin Tailscale, sale por la wifi."""
+    with contextlib.suppress(OSError):
+        ip = _ip("100.100.100.100")
+        if ipaddress.ip_address(ip) in REDES_TAILSCALE:
+            return ip
+    return ""
+
+
+def _tailscale() -> str:
+    """Como llamar al Mac por Tailscale. Su IP tampoco cambia, si no hay nombre."""
+    ip = _ip_tailscale()
+    if not ip:
+        raise HTTPException(409, "Tailscale no está activado en el Mac")
+    with contextlib.suppress(OSError):
+        nombre = socket.gethostbyaddr(ip)[0].rstrip(".")
+        if nombre.endswith(".ts.net"):
+            return nombre
+    return ip
 
 
 def _estado() -> dict:
     return {
-        "activo": encendido(),
+        "activo": encendido(), "fuera": bool(_ip_tailscale()),
         "dispositivos": [{"id": d["id"], "nombre": d["nombre"], "alta": d["alta"],
                           "visto": _visto.get(d["id"])} for d in dispositivos()],
     }
@@ -441,7 +468,7 @@ async def codigo(request: CodigoRequest) -> dict:
     if not encendido():
         raise HTTPException(409, "El acceso desde el móvil está apagado")
     try:
-        maquina = await asyncio.to_thread(_ip if request.por_ip else _maquina)
+        maquina = await asyncio.to_thread(_tailscale if request.fuera else _ip if request.por_ip else _maquina)
     except OSError:
         raise HTTPException(409, "El Mac no está conectado a ninguna red")
     _codigos.clear()

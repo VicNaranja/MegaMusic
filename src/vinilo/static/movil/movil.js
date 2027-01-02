@@ -44,8 +44,10 @@
     .then(() => true, () => false).finally(() => { sondeo = null; });
 
   function sinMac() {
-    corte("No llego a tu Mac. Comprueba que está encendido, con MegaMusic abierta, y que el móvil está en la wifi " +
-          "de casa. Si todo está bien, apaga y enciende la wifi del móvil.", true);
+    corte("No llego a tu Mac. Comprueba que está encendido, con MegaMusic abierta, y que " +
+          (/\.ts\.net$|^100\./.test(location.hostname)
+            ? "Tailscale está activado en el móvil y en el Mac."
+            : "el móvil está en la wifi de casa. Si todo está bien, apaga y enciende la wifi del móvil."), true);
     clearTimeout(relojMac);
     relojMac = setTimeout(async () => {   // hasta que vuelva
       if (!document.hidden) await responde() ? lee() : sinMac();

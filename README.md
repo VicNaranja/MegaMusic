@@ -49,7 +49,8 @@ En los Ajustes (el engranaje de arriba a la izquierda), *Conectar móvil* enseñ
 - El Mac hace de servidor: tiene que estar encendido, con MegaMusic abierta y en la misma wifi. Mientras el móvil escucha, no se duerme solo.
 - Las listas son las mismas en los dos sitios, y *A Música* la deja en la biblioteca del Mac.
 - El acceso viene apagado. Va en un servidor aparte (puerto 8770) que solo sabe buscar, sonar, llevar las listas y mandar a Música: no llega a tus ficheros ni a los ajustes. Cada móvil tiene su llave y se puede desconectar desde el mismo panel.
-- La conexión no va cifrada, así que está pensada para la wifi de casa. No abras ese puerto en el router.
+- **Fuera de casa**: con [Tailscale](https://tailscale.com) en el Mac y en el móvil, con la misma cuenta, el botón *También fuera de casa* da un QR que vale en los dos sitios. El tráfico va cifrado y solo entran tus dispositivos.
+- Por la wifi la conexión no va cifrada, así que es para la de casa. No abras ese puerto en el router.
 
 ## Capturas
 

@@ -1,9 +1,10 @@
-// Los ajustes de Live. De momento, conectar el movil: enciende el acceso desde la wifi y ensena el QR.
+// Los ajustes de Live. De momento, conectar el movil: enciende el acceso y ensena el QR.
 (() => {
   const dialogo = $("conectar"), cuerpo = $("conectar-cuerpo");
   let estado = null;
   let codigo = null;      // el QR que se esta ensenando
   let porIp = false;
+  let fuera = false;      // por Tailscale: vale en casa y fuera
   let error = "";
   let reloj = 0, relojCodigo = 0;
 
@@ -43,14 +44,19 @@
       ${codigo ? `
         <div class="qr">${codigo.qr}</div>
         <ol>
-          <li>Con el iPhone en la misma wifi, escanea el código con la cámara.</li>
+          <li>${fuera ? "Activa Tailscale en el iPhone y escanea el código con la cámara."
+            : "Con el iPhone en la misma wifi, escanea el código con la cámara."}</li>
           <li>Pulsa <b>Conectar</b>.</li>
           <li>En Safari, abre el menú, pulsa <b>Compartir</b> y luego <b>Añadir a pantalla de inicio</b>. Puede estar dentro de <b>Ver más</b>.</li>
         </ol>
-        <p class="quien">${porIp
+        <p class="quien">${fuera
+          ? "Sirve en casa y fuera, mientras Tailscale esté activado en los dos. Si ya tenías MegaMusic en el iPhone, borra el icono antiguo."
+          : porIp
           ? "Este código usa la dirección numérica del Mac. Si un día cambia, tendrás que conectarlo de nuevo."
-          : `¿El iPhone no abre la página? <button class="enlace" data-ip>Prueba con otro código</button>`}</p>`
-      : `<button class="principal" data-otro>${estado.dispositivos.length ? "Conectar otro móvil" : "Mostrar el código"}</button>`}
+          : `¿El iPhone no abre la página? <button class="enlace" data-ip>Prueba con otro código</button>`}</p>
+        ${estado.fuera && !fuera ? `<p class="quien">¿Lo quieres también fuera de casa? <button class="enlace" data-fuera>Usa Tailscale</button></p>` : ""}`
+      : `<div class="conecta"><button class="principal" data-otro>${estado.dispositivos.length ? "Conectar otro móvil" : "Mostrar el código"}</button>
+         ${estado.fuera ? `<button class="secundario" data-fuera>También fuera de casa</button>` : ""}</div>`}
       ${fallo}${lista}
       <p class="apagar"><button class="secundario" data-activa="0">Desactivar el acceso</button></p>`;
   }
@@ -62,7 +68,7 @@
   }
 
   async function nuevoCodigo() {
-    codigo = await pide("/codigo", { por_ip: porIp });
+    codigo = await pide("/codigo", { por_ip: porIp, fuera });
     clearTimeout(relojCodigo);
     relojCodigo = setTimeout(() => { if (dialogo.open && codigo) haz(nuevoCodigo); }, (codigo.segundos - 5) * 1000);
   }
@@ -78,7 +84,7 @@
   }
 
   $("abrir-ajustes").onclick = () => {
-    codigo = null; porIp = false; estado = null;
+    codigo = null; porIp = fuera = false; estado = null;
     pinta();
     dialogo.showModal();
     clearInterval(reloj);
@@ -100,7 +106,8 @@
         estado = await pide("/activar", { activo });
         if (activo && !estado.dispositivos.length) await nuevoCodigo();
       });
-    } else if ("otro" in b.dataset) haz(nuevoCodigo);
+    } else if ("otro" in b.dataset) { porIp = fuera = false; haz(nuevoCodigo); }
+    else if ("fuera" in b.dataset) { fuera = true; haz(nuevoCodigo); }
     else if ("ip" in b.dataset) { porIp = true; haz(nuevoCodigo); }
     else if (b.dataset.olvida) haz(async () => { estado = await pide("/olvidar", { id: b.dataset.olvida }); });
   };
