@@ -45,8 +45,9 @@ def main() -> int:
         background_color="#0e0e11",  # evita el fogonazo blanco al abrir
     )
     ventana.events.before_show += _recuerda_ventana
+    # Con Cmd+Q el proceso acaba ahi mismo: despues de start() ya no se llega.
+    ventana.events.closing += tele.al_cerrar
     webview.start()  # bloquea hasta que se cierra la ventana
-    tele.al_cerrar()
     return 0
 
 
