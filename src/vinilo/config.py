@@ -182,6 +182,8 @@ def save_settings(cambios: dict) -> dict:
             datos[clave] = bool(cambios[clave])
     if "letra" in cambios:
         datos["letra"] = float(cambios["letra"])
+    if "calidad_tele" in cambios:
+        datos["calidad_tele"] = int(cambios["calidad_tele"])
     if "velocidad" in cambios:
         datos["velocidad"] = float(cambios["velocidad"])
     if "anchos" in cambios:  # vacio: los de fabrica

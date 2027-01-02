@@ -3,6 +3,8 @@
 
 from pathlib import Path
 
+from PyInstaller.utils.hooks import collect_submodules
+
 RAIZ = Path(SPECPATH).parent
 
 analisis = Analysis(
@@ -31,6 +33,8 @@ analisis = Analysis(
         "uvicorn.lifespan.off",
         # pywebview elige backend en tiempo de ejecucion.
         "webview.platforms.cocoa",
+        # zeroconf, que busca el Chromecast, viene compilado: no se ve lo que importa.
+        *collect_submodules("zeroconf"),
     ],
     hookspath=[],
     runtime_hooks=[],
@@ -77,6 +81,10 @@ app = BUNDLE(
         "CFBundleShortVersionString": "0.1.0",
         "NSHighResolutionCapable": True,
         "LSMinimumSystemVersion": "12.0",
+        # Para encontrar el Chromecast: macOS pregunta antes de dejar mirar la red de
+        # casa, y sin esto ni pregunta.
+        "NSLocalNetworkUsageDescription": "Para enviar la música al Chromecast.",
+        "NSBonjourServices": ["_googlecast._tcp"],
         # Con ventana nativa vuelve a ser una app normal: sale en el Dock y el
         # rebote se acaba solo, porque ahora si hay una interfaz que registrar.
     },

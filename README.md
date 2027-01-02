@@ -24,6 +24,7 @@ La app se abre en Live, un reproductor a tres columnas: pulsas una canción y su
 - **Buscar** canciones, discos, listas o vídeos de YouTube, y también por **género, época o ambiente** («flamenco», «años 80», «para correr»): junta las listas públicas de ese tema y pone primero las canciones en las que coinciden.
 - **La cola sigue ahí** al cerrar y volver a abrir la app, parada y por donde ibas.
 - **Ver el vídeo** de lo que suena. En el Mac sale en la cola, debajo de su nombre, y con doble clic llena la app; en el iPhone ocupa el sitio de la carátula y llena la pantalla de pie (recortado) o tumbado (entero). La imagen va aparte y muda: abrirla o cerrarla no corta el sonido.
+- **Enviar a la tele**: el botón de al lado del volumen busca los Chromecast de casa. Al elegir uno, el Mac se calla y la tele sigue por donde iba, con el vídeo si lo hay (o la carátula, si no). La cola, la pausa, los saltos, la velocidad y el volumen se manejan desde la app. En el mismo menú se elige la calidad del vídeo: 480p, 720p o 1080p; si un vídeo no llega o la tele no puede con él, baja sola. Al elegir *Este Mac*, el sonido vuelve por el mismo sitio. MegaMusic tiene que seguir abierta, aunque sea escondida.
 - **Radios** de YouTube y de Deezer a partir de una canción o un artista. La de Deezer mezcla más artistas; la de YouTube repite más el mismo.
 - **Más recientes:** los vídeos de YouTube, del más nuevo al más viejo. Cada uno enseña cuándo se subió.
 - **Vídeos largos** (más de 20 minutos), como si fueran un podcast: recuerdan por dónde vas, también entre el Mac y el iPhone, con −15 y +30 segundos y velocidad 1×, 1,25× o 1,5×. *Para escuchar* es la lista de los que guardas para luego.
@@ -66,6 +67,7 @@ Es un servidor local en Python (FastAPI) con una interfaz web sin frameworks (HT
 | [`downloader.py`](src/vinilo/downloader.py) | Descarga el audio y lo pasa a MP3 con yt-dlp y ffmpeg. |
 | [`live.py`](src/vinilo/live.py) | Pasa el audio de YouTube al reproductor del modo Live, trozo a trozo. |
 | [`movil.py`](src/vinilo/movil.py) | El acceso desde el iPhone: QR, llaves y las rutas que puede usar. |
+| [`tele.py`](src/vinilo/tele.py) | El Chromecast: lo busca, le pasa lo que suena y cuenta por dónde va. |
 | [`listas.py`](src/vinilo/listas.py) | Tus listas de Live y lo que ya has enviado a Música. |
 | [`tagger.py`](src/vinilo/tagger.py) | Escribe los tags ID3 y la carátula con mutagen. |
 | [`jobs.py`](src/vinilo/jobs.py) | La cola de descargas, una detrás de otra. |

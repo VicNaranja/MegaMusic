@@ -10,7 +10,7 @@ import threading
 
 import webview
 
-from vinilo import api, config
+from vinilo import api, config, tele
 
 ANCHO, ALTO = 1280, 880
 MINIMO = (940, 600)
@@ -46,6 +46,7 @@ def main() -> int:
     )
     ventana.events.before_show += _recuerda_ventana
     webview.start()  # bloquea hasta que se cierra la ventana
+    tele.al_cerrar()
     return 0
 
 

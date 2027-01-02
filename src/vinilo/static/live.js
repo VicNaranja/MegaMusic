@@ -3,7 +3,7 @@
 // Convive con la pantalla de descargas en la misma pagina, asi que la musica
 // sigue al cambiar de una a otra. Lo que comparte con el movil esta en comun.js.
 (() => {
-  const audio = $("live-audio");
+  const audio = dosSalidas($("live-audio"));   // el Mac, o un Chromecast
 
   // Si fallan tantas seguidas no es cosa de la cancion, sino de la conexion:
   // seguir saltando se comeria la cola entera en segundos.
@@ -60,7 +60,7 @@
   const escucha = sigueElPunto({
     audio,
     manda: (accion, datos) => manda(`/api/live/escuchar/${accion}`, datos),
-    vale: () => !cargando && !desdeDonde && audio.hasAttribute("src"),
+    vale: () => !cargando && !desdeDonde && audio.cargada,
     alCambiar: otras => {
       if (otras) {
         if (vista?.escuchar) { vista.canciones = escucha.todos(); pintaVista(); } else pintaMias();
@@ -68,7 +68,7 @@
       pintaPuntos(escucha.de);
       // Con la cola recien recuperada, lo que se ha oido mientras en el movil.
       const p = cola[actual] && escucha.de(cola[actual]);
-      if (p && !cargando && !acabada && !audio.hasAttribute("src")) { desdeDonde = p.t; pintaAvance(); }
+      if (p && !cargando && !acabada && !audio.cargada) { desdeDonde = p.t; pintaAvance(); }
     },
   });
   audio.addEventListener("loadedmetadata", () => {
@@ -78,7 +78,7 @@
   function salta(segundos) {
     if (cargando || !cola[actual]) return;
     const a = t => Math.max(0, Math.min(t + segundos, largo() - 1));
-    if (audio.hasAttribute("src")) audio.currentTime = a(audio.currentTime);
+    if (audio.cargada) audio.currentTime = a(audio.currentTime);
     else { desdeDonde = a(desdeDonde); pintaAvance(); }
   }
 
@@ -121,11 +121,12 @@
     try {
       await prepara(c);
       if (mio !== turno) return;
-      audio.src = c.audio || `/${audioDe(c)}`;
+      audio.carga(c, desdeDonde);
       ponVelocidad(audio, c, velocidad);
       await audio.play();
       if (mio !== turno) return;
       cargando = false;
+      desdeDonde = 0;
       fallos = 0;
       pintaTodo();
       adelanta();
@@ -134,8 +135,9 @@
       cargando = false;
       // Pausar mientras carga corta el play(): no es un fallo de la cancion.
       if (error.name === "AbortError" || error.name === "NotAllowedError") { pintaTodo(); return; }
-      if (error.name === "NotSupportedError" && vaPorPartes(c)) { c.entero = true; return suena(indice, desde); }
-      falla(c, error.name === "NotSupportedError" ? "No se ha podido reproducir" : error.message);
+      if (error.name === "NotSupportedError" && !audio.aparato && vaPorPartes(c)) { c.entero = true; return suena(indice, desde); }
+      falla(c, error.name !== "NotSupportedError" ? error.message
+        : audio.aparato ? "No se ha podido poner en la tele" : "No se ha podido reproducir");
     }
   }
 
@@ -143,8 +145,7 @@
     c.error = mensaje;
     desdeDonde = 0;
     fallos++;
-    audio.removeAttribute("src");
-    audio.load();
+    audio.vacia();
     if (fallos < FALLOS_SEGUIDOS && actual + 1 < cola.length) suena(actual + 1);
     else { fallos = 0; pintaTodo(); }
   }
@@ -197,7 +198,7 @@
     if (cargando) return;
     if (actual < 0) return suena(0);
     if (acabada) return suena(actual + 1 < cola.length ? actual + 1 : actual);
-    if (!audio.currentSrc || !audio.hasAttribute("src")) return suena(actual, desdeDonde || undefined);
+    if (!audio.cargada) return suena(actual, desdeDonde || undefined);
     if (!audio.paused) return audio.pause();
     const salto = escucha.salto();
     if (salto !== null) audio.currentTime = salto;
@@ -248,8 +249,7 @@
     cargando = false;
     desdeDonde = 0;
     audio.pause();
-    audio.removeAttribute("src");
-    audio.load();
+    audio.vacia();
   }
 
   /* Se queda solo lo que esta sonando. */
@@ -429,14 +429,14 @@
   let cine = false;       // llenando la app
   const caja = $("live-imagen");
   const ponImagen = sigueImagen(audio, caja);
-  const tieneImagen = c => porPartes && !c.audio && !c.error;
+  const tieneImagen = c => porPartes && !c.audio && !c.error && !audio.aparato;   // si no, ya se ve en la tele
 
   /* La cola se repinta entera, asi que la caja se vuelve a colgar de su fila. En
    * el mismo instante: si no, el video se pararia. */
   function pintaImagen() {
     const c = cola[actual];
     const fila = verVideo && !acabada && c && tieneImagen(c) && !$("live").hidden
-      && (cargando || audio.hasAttribute("src"))
+      && (cargando || audio.cargada)
       && $("live-cola").querySelector(".tema-live.suena-ahora");
     if (!fila) caja.remove();
     else if (fila.nextElementSibling !== caja) fila.after(caja);
@@ -529,7 +529,7 @@
   function pintaAvance() {
     const total = largo();
     const ahora = cargando || desdeDonde ? desdeDonde
-      : !audio.hasAttribute("src") ? 0 : Math.min(audio.currentTime, total);
+      : !audio.cargada ? 0 : Math.min(audio.currentTime, total);
     const barra = $("live-avance");
     $("live-total").textContent = total ? duracion(total) : "";
     if (moviendoAvance) return;
@@ -557,7 +557,7 @@
       const sobran = Math.max(0, actual - PASADAS);
       manda("/api/live/cola", {
         canciones: cola.slice(sobran).map(c => ficha(c)), actual: actual - sobran, acabada,
-        t: acabada ? 0 : audio.hasAttribute("src") && !desdeDonde ? audio.currentTime : desdeDonde,
+        t: acabada ? 0 : audio.cargada && !desdeDonde ? audio.currentTime : desdeDonde,
       }).catch(() => {});   // se pierde la cola al cerrar y nada mas
     }, 300);
   }
@@ -1111,12 +1111,18 @@
         <input placeholder="Nueva lista" aria-label="Nombre de la lista nueva" maxlength="80" autocomplete="off">
         <button class="secundario">Crear</button>
       </form>`;
+    menu.setAttribute("aria-label", "Guardar en una lista");
+    colocaMenu();
+    (menu.querySelector("[data-luego], [data-en]") || menu.querySelector("input")).focus();
+  }
+
+  /* Pegado al boton, pero siempre entero dentro de la ventana. */
+  function colocaMenu() {
+    const menu = $("live-menu");
     menu.hidden = false;
-    // Pegado al boton, pero siempre entero dentro de la ventana.
-    const b = ancla.getBoundingClientRect(), m = menu.getBoundingClientRect();
+    const b = anclaMenu.getBoundingClientRect(), m = menu.getBoundingClientRect();
     menu.style.left = `${Math.max(8, Math.min(b.right - m.width, innerWidth - m.width - 8))}px`;
     menu.style.top = `${b.bottom + m.height + 8 < innerHeight ? b.bottom + 4 : Math.max(8, b.top - m.height - 4)}px`;
-    (menu.querySelector("[data-luego], [data-en]") || menu.querySelector("input")).focus();
   }
 
   function cierraMenu() {
@@ -1126,6 +1132,15 @@
   }
 
   $("live-menu").onclick = async e => {
+    const calidad = e.target.closest("[data-calidad]");
+    if (calidad) return ponCalidad(Number(calidad.dataset.calidad));
+    const salida = e.target.closest("[data-salida]");
+    if (salida) {
+      cierraMenu();
+      document.activeElement?.blur();   // para que el espacio pause y no vuelva a abrirlo
+      if (salida.dataset.salida === (audio.aparato?.id || "")) return;
+      return salida.dataset.salida ? enviaA(salida.dataset.salida) : vuelveAlMac();
+    }
     const luego = e.target.closest("[data-luego]");
     if (luego) {
       const [c] = paraGuardar;
@@ -1270,6 +1285,9 @@
   }
 
   document.addEventListener("cola-descargas", ({ detail: msg }) => {
+    if (msg.kind === "tele") return cuentaLaTele(msg);
+    if (msg.kind === "state" && audio.aparato)   // se ha perdido lo que dijera entretanto
+      fetch("/api/tele").then(r => r.json()).then(cuentaLaTele).catch(() => {});
     if (msg.kind === "listas") return ponteAlDia();
     if (msg.kind === "update") sigue(msg.item);
     else if (msg.kind === "removed") msg.ids.forEach(olvida);
@@ -1354,6 +1372,123 @@
     ponCine(false);
   }, true);
 
+  // -- en la tele ----------------------------------------------------------------------
+
+  let aparatos = [];       // los de la ultima vez que se busco
+  let conectando = false;
+  let calidadTele = 720;
+
+  function pintaTele() {
+    const b = $("live-tele"), nombre = audio.aparato?.nombre;
+    b.classList.toggle("puesta", Boolean(nombre));
+    b.classList.toggle("conectando", conectando);
+    b.innerHTML = icono("tele") + (nombre ? `<span>${escapa(nombre)}</span>` : "");
+    b.title = nombre ? `Suena en «${nombre}»` : "Enviar a la tele";
+    b.setAttribute("aria-label", nombre ? `Suena en ${nombre}. Cambiar` : "Enviar a la tele");
+  }
+
+  function pintaMenuTele(buscando) {
+    const aqui = audio.aparato, menu = $("live-menu");
+    const alTanto = audio.cargada && !cargando;
+    const otros = aqui && !aparatos.some(a => a.id === aqui.id) ? [aqui, ...aparatos] : aparatos;
+    const opcion = (id, nombre) => `<button data-en data-salida="${escapa(id)}"
+        ${id === (aqui?.id || "") ? "data-esta" : ""}><span>${escapa(nombre)}</span><i>${id === (aqui?.id || "") ? "✓" : ""}</i></button>`;
+    const en = menu.contains(document.activeElement) ? document.activeElement.dataset.salida : undefined;
+    const queSeVe = !aqui || !alTanto ? "" : audio.alto ? `Este se está viendo a ${audio.alto}p.` : "Este no tiene vídeo: solo suena.";
+    menu.innerHTML = `<p class="tramo">Dónde suena</p>
+      <div class="rueda">${opcion("", "Este Mac")}${otros.map(a => opcion(a.id, a.nombre)).join("")}</div>
+      ${buscando ? `<p class="nota">Buscando Chromecast…</p>` : otros.length ? "" : `<p class="nota">No encuentro ningún
+        Chromecast. Tiene que estar encendido y en la misma wifi que el Mac, y MegaMusic con permiso en Ajustes del
+        Sistema → Privacidad y seguridad → Red local.</p>`}
+      ${otros.length ? `<p class="tramo">Calidad del vídeo en la tele</p>
+        <div class="modos">${[480, 720, 1080].map(a => `<button class="modo ${a === calidadTele ? "activo" : ""}"
+          data-calidad="${a}" aria-pressed="${a === calidadTele}">${a}p</button>`).join("")}</div>
+        ${queSeVe && `<p class="nota">${queSeVe}</p>`}` : ""}`;
+    menu.setAttribute("aria-label", "Dónde suena");
+    colocaMenu();
+    ([...menu.querySelectorAll("[data-salida]")].find(b => b.dataset.salida === en)
+      || menu.querySelector("[data-esta]")).focus();
+  }
+
+  $("live-tele").onclick = async () => {
+    const boton = $("live-tele");
+    if (!$("live-menu").hidden && anclaMenu === boton) return cierraMenu();
+    if (conectando) return;
+    anclaMenu = boton;
+    pintaMenuTele(true);
+    try { ({ aparatos, calidad: calidadTele } = await fetch("/api/tele/aparatos").then(r => r.json())); }
+    catch { aparatos = []; }
+    if (!$("live-menu").hidden && anclaMenu === boton) pintaMenuTele(false);
+  };
+
+  /* Lo que se esta viendo cambia al momento, por donde va. */
+  async function ponCalidad(cual) {
+    if (cual === calidadTele) return;
+    calidadTele = cual;
+    pintaMenuTele(false);
+    await guardaAjustes({ calidad_tele: cual }).catch(() => {});
+    if (!audio.aparato || !audio.alto || cargando) return;
+    const t = porDonde(), sonando = vaSonando();
+    if (!sonando) audio.vacia();   // en pausa, la nueva entra al darle
+    sigueAhi(t, sonando);
+  }
+
+  const porDonde = () => cargando || desdeDonde || !audio.cargada ? desdeDonde : audio.currentTime;
+  const vaSonando = () => actual >= 0 && !acabada && (cargando || !audio.paused);
+
+  /* La misma cancion, por el mismo sitio, en la otra salida. Lo que estaba en
+   * pausa sigue en pausa. */
+  function sigueAhi(t, sonando) {
+    if (sonando) suena(actual, t);
+    else {
+      turno++;
+      cargando = false;
+      desdeDonde = acabada ? 0 : t;
+      pintaTodo();
+    }
+    pintaTele();
+  }
+
+  async function enviaA(id) {
+    conectando = true;
+    pintaTele();
+    try {
+      const estado = await manda("/api/tele/conecta", { id });
+      const t = porDonde(), sonando = vaSonando();   // en el Mac ha seguido hasta ahora
+      audio.entra(estado);
+      conectando = false;
+      sigueAhi(t, sonando);
+    } catch (error) {
+      conectando = false;
+      if (audio.aparato) vuelveAlMac(false);   // se ha soltado la de antes y la nueva no va
+      pintaTele();
+      avisaLive(error.message, true);
+    }
+  }
+
+  function vuelveAlMac(sonando = vaSonando()) {
+    const t = porDonde();
+    audio.sale();
+    manda("/api/tele/suelta").catch(() => {});
+    sigueAhi(t, sonando);
+  }
+
+  function cuentaLaTele(d) {
+    if (d.aparato) return audio.recibe(d);
+    if (!audio.aparato || conectando) return;
+    // No lo ha pedido nadie: aqui no se pone a sonar solo.
+    const t = porDonde();
+    audio.sale();
+    sigueAhi(t, false);
+    avisaLive(`${d.motivo || "Se ha soltado la tele"}. Dale a reproducir para seguir en el Mac.`, true);
+  }
+
+  // Tras un buen rato en pausa la tele se cierra sola: al darle, vuelve por ahi.
+  audio.addEventListener("cerrada", e => { desdeDonde = e.detail; pintaTodo(); });
+  audio.addEventListener("no-contesta", e => avisaLive(e.detail, true));
+  manda("/api/tele/suelta").catch(() => {});   // si se ha recargado la pagina
+  pintaTele();
+
   // -- los mandos -----------------------------------------------------------------------
 
   $("live-play").onclick = alterna;
@@ -1376,7 +1511,7 @@
   };
   $("live-avance").onchange = e => {
     moviendoAvance = false;
-    if (audio.hasAttribute("src")) audio.currentTime = Number(e.target.value);
+    if (audio.cargada) audio.currentTime = Number(e.target.value);
     else { desdeDonde = Number(e.target.value); pintaAvance(); recuerda(); }
   };
 
@@ -1412,7 +1547,7 @@
   audio.addEventListener("error", () => {
     // Mientras carga, de esto se ocupa suena(). Aqui es un corte a mitad.
     const c = cola[actual], t = audio.currentTime;
-    if (cargando || !audio.hasAttribute("src") || !c) return;
+    if (cargando || !audio.cargada || !c) return;
     // En algo de horas es facil que haya un corte: se retoma por donde iba.
     if (esLargo(c) && (c.corte === undefined || t > c.corte + 20)) { c.corte = t; return suena(actual); }
     falla(c, "Se ha cortado la reproducción");
@@ -1422,6 +1557,7 @@
   document.addEventListener("play", e => {
     if (caja.contains(e.target)) return;   // el video va mudo, a la par del audio
     document.querySelectorAll("audio").forEach(a => { if (a !== e.target) a.pause(); });
+    if (audio.aparato) audio.pause();
   }, true);
 
   mandosDeSistema({ play: alterna, pause: alterna });   // los demas dependen de lo que suene

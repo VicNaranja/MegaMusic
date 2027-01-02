@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from concurrent.futures import ThreadPoolExecutor
 
-from . import buscador, canales, config, deezer, escuchar, listas as mis_listas, live, movil, naming, podcasts, spotify, tagger
+from . import buscador, canales, config, deezer, escuchar, listas as mis_listas, live, movil, naming, podcasts, spotify, tagger, tele
 from .jobs import Manager
 from .resolver import resolve as resolve_url
 
@@ -40,6 +40,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        await tele.suelta()
         await movil.apaga()
         await manager.stop()
 
@@ -150,6 +151,7 @@ class SettingsRequest(BaseModel):
     anchos: dict[str, float] | None = None
     letra: float | None = None  # 1 es el tamano normal
     velocidad: float | None = None  # solo la de los videos largos
+    calidad_tele: int | None = None  # la altura del video en el Chromecast
     video: bool | None = None  # ver en la cola el video de lo que suena
 
 
@@ -1022,6 +1024,7 @@ async def index() -> FileResponse:
 
 
 app.include_router(movil.control)
+app.include_router(tele.control)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 

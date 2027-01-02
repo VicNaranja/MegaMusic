@@ -263,6 +263,18 @@
 .ahora .texto { flex: 0 1 auto; }
 .ahora .redondo { margin: 0 -.3rem 0 0; }
 #live-relacionadas { margin-right: .5rem; }
+#live-tele span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(12px * var(--letra)); font-weight: 600; }
+#live-tele.puesta {
+  display: flex; gap: .4rem; flex: 0 1 auto; width: auto; max-width: 9rem; min-width: 30px; padding: 0 .6rem; border-radius: 999px;
+  color: var(--acento); background: color-mix(in srgb, var(--acento) 14%, transparent);
+}
+#live-tele svg { flex: none; }
+#live-tele.conectando svg { animation: late 1s ease-in-out infinite alternate; }
+@keyframes late { from { opacity: .25; } }
+.menu .tramo { padding: .7rem .9rem .3rem; }
+.menu .modos { padding: .1rem .9rem .8rem; margin: 0; }
+.menu .modo { padding: .3rem .6rem; font-size: calc(12px * var(--letra)); }
+.menu .nota { margin: 0; padding: .3rem .9rem .8rem; font-size: calc(12px * var(--letra)); color: var(--tenue); }
 .volumen input { max-width: 110px; }
 
 .live input[type=range] {

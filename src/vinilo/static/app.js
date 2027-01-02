@@ -797,7 +797,7 @@ function conecta() {
         `Buscando en YouTube… ${msg.hechas} de ${msg.total}`;
       return;
     }
-    else if (msg.kind === "resuelto" || msg.kind === "listas") return;
+    else if (["resuelto", "listas", "tele"].includes(msg.kind)) return;
     else if (msg.kind === "removed") msg.ids.forEach(id => {
       estado.items.delete(id);
       estado.marcados.delete(id);

@@ -44,8 +44,8 @@ OPCIONES = {
 
 
 # La imagen, aparte y muda: la primera para verla en pequeno, la segunda para
-# llenar la app. H.264 porque es lo que WebKit entiende en todos los aparatos.
-ALTURAS = (480, 720)
+# llenar la app y la tercera, para la tele. H.264 porque es lo que WebKit entiende en todos los aparatos.
+ALTURAS = (480, 720, 1080)
 
 
 class NoSuena(RuntimeError):
@@ -61,6 +61,9 @@ class Fuente:
     caduca: float
     # (posicion, bytes) de las duraciones de la cabecera que hay que borrar.
     sobran: list[tuple[int, int]] | None = field(default=None)
+    # Solo la imagen: su altura de verdad y como va comprimida.
+    alto: int = 0
+    codec: str = ""
 
 
 class _PorClave:
@@ -107,7 +110,8 @@ def _imagenes(info: dict) -> dict[int, Fuente]:
             f = max(caben, key=lambda f: (f["height"], f.get("tbr") or 0))
             imagenes[altura] = Fuente(
                 url=f["url"], cabeceras=dict(f.get("http_headers") or {}), tipo="video/mp4",
-                duracion=info.get("duration"), caduca=_caducidad(f["url"]))
+                duracion=info.get("duration"), caduca=_caducidad(f["url"]),
+                alto=f["height"], codec=f["vcodec"])
     return imagenes
 
 
