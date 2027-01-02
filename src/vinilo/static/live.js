@@ -519,7 +519,7 @@
       && $("live-cola").querySelector(".tema-live.suena-ahora");
     if (!fila) caja.remove();
     else {
-      const tras = entero && !cine ? $("live-portada") : fila;
+      const tras = entero && estrecha.matches && !cine ? $("live-portada") : fila;
       if (tras.nextElementSibling !== caja) tras.after(caja);
     }
     if (!fila && cine) ponCine(false);
@@ -547,6 +547,7 @@
     if (cine === si) return;
     cine = si;
     $("live").classList.toggle("cine", si);
+    marcaAbierto();
     $("live-amplia").hidden = si;
     $("live-sin-video").innerHTML = si ? icono("reduce") : "✕";
     $("live-sin-video").title = si ? "Volver a la cola (Esc)" : "Cerrar el vídeo";
@@ -562,7 +563,14 @@
 
   const estrecha = matchMedia("(max-width: 899px)");   // el mismo ancho que en live.css
   let pagina = "buscar";   // lo que se ve: el centro, mis listas o la cola
-  let entero = false;      // el reproductor, abierto del todo
+  let entero = false;      // el reproductor, abierto del todo; a lo ancho no se nota, pero se recuerda
+  const dePie = matchMedia("(orientation: portrait)");
+
+  /* Con los mandos grandes: el reproductor abierto, o el video llenando una ventana
+   * mas alta que ancha, que los lleva encima como en el movil. */
+  function marcaAbierto() {
+    $("live").classList.toggle("abierto", estrecha.matches && (cine ? dePie.matches : entero));
+  }
 
   /* Una lista mia abierta se ve en el centro, pero se ha llegado por Mis listas. */
   function marcaPagina() {
@@ -588,7 +596,7 @@
   function ponEntero(si) {
     if (entero === si) return;
     entero = si;
-    $("live").classList.toggle("entero", si);
+    marcaAbierto();
     if (!$("live-menu").hidden) cierraMenu();
     pintaReproductor();
     pintaImagen();
@@ -611,14 +619,15 @@
   $("live-entero").onclick = () => { ponEntero(true); $("live-baja").focus(); };
   $("live-baja").onclick = () => { ponEntero(false); $("live-entero").focus(); };
   document.addEventListener("keydown", e => {
-    if (!entero || cine || !["Escape", "Backspace"].includes(e.key)) return;
+    if (!entero || !estrecha.matches || cine || !["Escape", "Backspace"].includes(e.key)) return;
     if (!$("live-menu").hidden || document.querySelector("dialog[open]")) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     $("live-baja").click();
   }, true);
+  dePie.addEventListener("change", marcaAbierto);
   estrecha.addEventListener("change", () => {
-    ponEntero(false);
+    marcaAbierto();
     const alto = $("live-resultados").scrollTop;
     if ($("live-form-renombra").hidden) pintaVista();   // la flecha de volver cambia de sitio
     $("live-resultados").scrollTop = alto;

@@ -474,48 +474,62 @@
     position: absolute; inset: -.3rem; display: block; padding: 0;
     background: none; border: 0; border-radius: 8px; cursor: pointer;
   }
-  .live:not(.entero) :is(.ahora > .redondo, #live-prev, .salto, .volumen) { display: none; }
-  .live:not(.entero, .cine) .avance { position: absolute; left: 0; right: 0; bottom: 0; pointer-events: none; }
-  .live:not(.entero, .cine) .avance span { display: none; }
-  .live:not(.entero, .cine) .avance input { height: 2px; }
-  .live:not(.entero, .cine) .avance input::-webkit-slider-runnable-track { height: 2px; border-radius: 0; }
-  .live:not(.entero, .cine) .avance input::-webkit-slider-thumb { visibility: hidden; }
+  .live:not(.abierto) :is(.ahora > .redondo, #live-prev, .salto, .volumen) { display: none; }
+  .live:not(.abierto, .cine) .avance { position: absolute; left: 0; right: 0; bottom: 0; pointer-events: none; }
+  .live:not(.abierto, .cine) .avance span { display: none; }
+  .live:not(.abierto, .cine) .avance input { height: 2px; }
+  .live:not(.abierto, .cine) .avance input::-webkit-slider-runnable-track { height: 2px; border-radius: 0; }
+  .live:not(.abierto, .cine) .avance input::-webkit-slider-thumb { visibility: hidden; }
 
   /* Abierto del todo. */
-  .entero:not(.cine) > .reproductor {
+  .abierto > .reproductor {
     position: fixed; inset: 0; z-index: 3; flex-direction: column; justify-content: safe center; gap: 1.3rem;
     padding: 3.2rem 1.6rem 1.6rem; overflow-y: auto; background: var(--fondo);
     -webkit-backdrop-filter: none; backdrop-filter: none;
   }
-  .entero:not(.cine) > .reproductor > :not(#live-baja) { flex: none; width: 100%; max-width: 460px; }
-  .entero #live-entero { display: none; }
-  .entero:not(.cine) #live-baja { display: grid; position: absolute; top: .7rem; left: .9rem; width: 36px; height: 36px; margin: 0; }
+  .abierto > .reproductor > :not(#live-baja) { flex: none; width: 100%; max-width: 460px; }
+  .abierto #live-entero { display: none; }
+  .abierto #live-baja { display: grid; position: absolute; top: .7rem; left: .9rem; width: 36px; height: 36px; margin: 0; }
   #live-baja svg { width: 26px; height: 26px; }
-  .entero:not(.cine) .ahora { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 1.2rem .3rem; }
-  .entero:not(.cine) .ahora .portada {
+  .abierto .ahora { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 1.2rem .3rem; }
+  .abierto .ahora .portada {
     grid-column: 1 / -1; justify-self: center; width: min(100%, 46vh); height: auto; aspect-ratio: 1; border-radius: 12px;
   }
-  .entero:not(.cine) .ahora .portada:has(+ .imagen) { display: none; }
-  .entero:not(.cine) .ahora .imagen { grid-column: 1 / -1; margin: 0; width: 100%; }
-  .entero:not(.cine) .ahora .texto .tema { font-size: calc(19px * var(--letra)); font-weight: 600; white-space: normal; }
-  .entero:not(.cine) .ahora .texto .quien { font-size: calc(14px * var(--letra)); }
-  .entero:not(.cine) .ahora > .redondo { margin: 0; width: 38px; height: 38px; }
-  .entero:not(.cine) .ahora > .redondo:not([hidden]), .entero:not(.cine) #live-ver-video:not([hidden]) { display: grid; }
-  .entero #live-ver-video[aria-pressed=true] { color: var(--acento); }
+  .abierto .ahora .portada:has(+ .imagen) { display: none; }
+  .abierto .ahora .imagen { grid-column: 1 / -1; margin: 0; width: 100%; }
+  .abierto .ahora .texto .tema { font-size: calc(19px * var(--letra)); font-weight: 600; white-space: normal; }
+  .abierto .ahora .texto .quien { font-size: calc(14px * var(--letra)); }
+  .abierto .ahora > .redondo { margin: 0; width: 38px; height: 38px; }
+  .abierto .ahora > .redondo:not([hidden]), .abierto #live-ver-video:not([hidden]) { display: grid; }
+  .abierto #live-ver-video[aria-pressed=true] { color: var(--acento); }
   .ahora .redondo svg { width: 20px; height: 20px; }
-  .entero:not(.cine) .mandos { flex-direction: column-reverse; gap: 1rem; }
-  .entero:not(.cine) .botones { gap: 1rem; }
-  .entero:not(.cine) .botones .redondo { width: 44px; height: 44px; }
-  .entero:not(.cine) .botones .redondo svg { width: 28px; height: 28px; }
-  .entero:not(.cine) .botones .grande { width: 64px; height: 64px; }
-  .entero:not(.cine) .botones .grande svg { width: 32px; height: 32px; }
-  .entero:not(.cine) #live-velocidad { width: auto; height: 28px; }
-  .entero:not(.cine) .volumen input { max-width: none; }
+  .abierto .mandos { flex-direction: column-reverse; gap: 1rem; }
+  .abierto .botones { gap: 1rem; }
+  .abierto .botones .redondo { width: 44px; height: 44px; }
+  .abierto .botones .redondo svg { width: 28px; height: 28px; }
+  .abierto .botones .grande { width: 64px; height: 64px; }
+  .abierto .botones .grande svg { width: 32px; height: 32px; }
+  .abierto #live-velocidad { width: auto; height: 28px; }
+  .abierto .volumen input { max-width: none; }
 
   /* Con el video llenando la app, los mandos abajo y sin pestanas. */
   .cine #live-pestanas { display: none; }
-  .cine > .reproductor { flex-wrap: wrap; align-self: end; }
-  .cine .ahora > :is(.redondo, #live-entero), .cine .volumen { display: none; }
-  .cine .mandos { display: contents; }
-  .cine .avance { order: 3; flex: 1 0 100%; }
+  .cine:not(.abierto) > .reproductor { flex-wrap: wrap; align-self: end; }
+  .cine:not(.abierto) .ahora > :is(.redondo, #live-entero), .cine:not(.abierto) .volumen { display: none; }
+  .cine:not(.abierto) .mandos { display: contents; }
+  .cine:not(.abierto) #live-prev { display: grid; }
+  .cine:not(.abierto) .avance { order: 3; flex: 1 0 100%; }
+
+  /* De pie llena la ventana de arriba abajo, aunque se pierdan los lados, y los
+     mandos de siempre van encima. */
+  .cine.abierto .imagen video { object-fit: cover; }
+  .cine.abierto > .reproductor {
+    top: auto; z-index: 4; border: 0; overflow: visible; padding: 7rem 1.6rem 1.4rem; pointer-events: none;
+    background: linear-gradient(transparent, rgba(0,0,0,.55) 35%, rgba(0,0,0,.88));
+  }
+  .cine.abierto:not(.quieto) > .reproductor :is(button, input) { pointer-events: auto; }
+  .cine.abierto :is(.portada, #live-baja) { display: none; }
+  .cine.abierto :is(.ahora .redondo:not([aria-pressed=true]), .ahora .quien, .avance span, .volumen .redondo:not(.puesta)) { color: #fff; }
+  .cine.abierto #live-relacionadas { color: #fff; background: rgba(0,0,0,.45); border-color: rgba(255,255,255,.35); }
+  .cine.abierto input::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--acento) var(--p), rgba(255,255,255,.35) var(--p)); }
 }
