@@ -189,7 +189,7 @@ def _crea_app() -> FastAPI:
     # Aqui y no arriba: `api` importa este modulo para ofrecer el boton. Global,
     # porque FastAPI resuelve los tipos de las rutas mirando en el modulo.
     global api
-    from . import api
+    from . import api, mando
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -279,6 +279,11 @@ def _crea_app() -> FastAPI:
         ("/api/live/escuchar/punto", "POST", api.apunta_punto),
         ("/api/live/escuchar/guardar", "POST", api.guarda_para_luego),
         ("/api/live/escuchar/quitar", "POST", api.quita_para_luego),
+        ("/api/tele", "GET", mando.como_va),
+        ("/api/tele/aparatos", "GET", mando.aparatos),
+        ("/api/tele/envia", "POST", mando.envia),
+        ("/api/tele/haz", "POST", mando.haz),
+        ("/api/tele/suelta", "POST", mando.suelta),
     ):
         casa.add_api_route(ruta, hace, methods=[metodo])
 

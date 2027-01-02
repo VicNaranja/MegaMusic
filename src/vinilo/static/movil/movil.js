@@ -13,6 +13,7 @@
   let alargando = null;
   let seguir = false;
   let desdeDonde = 0;          // segundo por el que seguir al cargar
+  let tele = null;             // lo ultimo que se sabe de ella, mientras suena alli
 
   let pagina = "buscar", modo = "youtube", porFecha = false, soloLargos = false;
   let velocidad = 1;           // la de los videos largos
@@ -101,7 +102,7 @@
   /* La pagina se abre de la copia que guarda el iPhone, para que salga algo aunque
    * el Mac no este. Si el Mac tiene otra mas nueva, se cambia, sin cortar la musica. */
   function alDia(version) {
-    if (!version || version === document.documentElement.dataset.version || !audio.paused) return;
+    if (!version || version === document.documentElement.dataset.version || !audio.paused || conectando) return;
     try {
       if (sessionStorage.getItem("renovada") === version) return;   // ya se ha intentado
       sessionStorage.setItem("renovada", version);
@@ -140,6 +141,7 @@
 
   function salta(segundos) {
     if (cargando || !cola[actual]) return;
+    if (tele) return haz("salta", { valor: Math.max(0, porDonde() + segundos) });
     const a = t => Math.max(0, Math.min(t + segundos, largo() - 1));
     if (audio.hasAttribute("src")) audio.currentTime = a(audio.currentTime);
     else { desdeDonde = a(desdeDonde); pintaAvance(); }
@@ -172,6 +174,7 @@
   function suena(indice, desde) {
     const c = cola[indice];
     if (!c) return;
+    if (tele) return haz("va", { id: c.id });
     const mio = ++turno, punto = escucha.empieza(c);
     desde ??= punto;
     actual = indice;
@@ -221,7 +224,7 @@
   }
 
   function adelanta() {
-    if (audio.paused) return;
+    if (tele || audio.paused) return;
     const c = cola[actual + 1];
     if (c) prepara(c).catch(() => {});
     else if (seguir) alarga();
@@ -241,6 +244,7 @@
   }
 
   function siguiente() {
+    if (tele) return haz("siguiente");
     if (actual + 1 < cola.length) return suena(actual + 1);
     acabada = true;
     audio.pause();
@@ -249,6 +253,7 @@
   }
 
   function previa() {
+    if (tele) return haz("previa");
     // En algo largo, volver al principio sin querer seria perder el sitio.
     if (esLargo(cola[actual])) { if (actual > 0) suena(actual - 1); return; }
     if (audio.currentTime > 3 || actual <= 0) { audio.currentTime = 0; return; }
@@ -263,7 +268,7 @@
     if (salto !== null) audio.currentTime = salto;
     audio.play().catch(() => {});
   }
-  const alterna = () => { if (!cola.length) return; audio.paused || acabada ? toca() : audio.pause(); };
+  const alterna = () => { if (!cola.length) return; if (tele) return haz(tele.parada ? "sigue" : "pausa"); audio.paused || acabada ? toca() : audio.pause(); };
 
   const largo = () => cola[actual]?.segundos || cola[actual]?.duracion || audio.duration || 0;
 
@@ -302,15 +307,17 @@
   const buenas = canciones => canciones.filter(c => !c.sinVideo).map(nueva);
 
   function ponYa(canciones) {
+    if (tele) return mete(canciones, "ya");
     const entran = buenas(canciones);
     if (!entran.length) return;
     cola.splice(actual + 1, 0, ...entran);
     suena(actual + 1);
   }
-  function anade(canciones) { cola.push(...buenas(canciones)); pintaTodo(); adelanta(); }
-  function aContinuacion(c) { cola.splice(actual + 1, 0, ...buenas([c])); pintaTodo(); adelanta(); }
+  function anade(canciones) { if (tele) return mete(canciones, "final"); cola.push(...buenas(canciones)); pintaTodo(); adelanta(); }
+  function aContinuacion(c) { if (tele) return mete([c], "luego"); cola.splice(actual + 1, 0, ...buenas([c])); pintaTodo(); adelanta(); }
 
   function quita(id) {
+    if (tele) return haz("quita", { id });
     const i = cola.findIndex(c => c.id === id);
     if (i < 0) return;
     const eraEsta = i === actual, sonaba = !audio.paused;
@@ -328,6 +335,7 @@
   function para() { escucha.deja(); turno++; cargando = false; desdeDonde = 0; audio.pause(); audio.removeAttribute("src"); audio.load(); }
 
   $("vaciar").onclick = () => {
+    if (tele) return haz("vacia");
     const c = cola[actual], viva = c && !acabada && !c.error;
     cola = viva ? [c] : [];
     actual = viva ? 0 : -1;
@@ -340,8 +348,9 @@
   const CAJON = "megamusic-cola";
   function recuerda() {
     try {
-      const t = acabada ? 0 : audio.hasAttribute("src") ? audio.currentTime : desdeDonde;
-      localStorage.setItem(CAJON, JSON.stringify({ cola: cola.map(c => ficha(c)), actual, acabada, seguir, velocidad, verVideo, t }));
+      const t = acabada ? 0 : porDonde();
+      localStorage.setItem(CAJON, JSON.stringify({ cola: cola.map(c => ficha(c)), actual, acabada, seguir, velocidad, verVideo, t,
+        enTele: tele?.cola || enTele }));
     } catch { /* sin sitio: se pierde la cola al cerrar y nada mas */ }
   }
   function recupera() {
@@ -352,8 +361,165 @@
       actual = Math.min(g.actual, cola.length - 1);
       ({ acabada, seguir, velocidad = 1, verVideo = false } = g);
       desdeDonde = g.t || 0;
+      enTele = g.enTele || "";
     } catch { cola = []; actual = -1; }
   }
+
+  // -- en la tele ------------------------------------------------------------------
+
+  // Alli la cola la lleva el Mac (mando.py), que esta pagina se para al bloquear el
+  // movil. Aqui solo se le piden cosas y se ensena lo que contesta.
+  let enTele = "";             // la cola que se dejo en la tele, hasta saber si sigue
+  let conectando = false;
+  let relojTele = 0, aparatos = [];
+
+  /* Por donde va lo que suena, sea donde sea. */
+  const porDonde = () => tele
+    ? tele.t + (tele.anda ? (performance.now() - tele.cuando) / 1000 * tele.ritmo : 0)
+    : cargando || !audio.hasAttribute("src") ? desdeDonde : audio.currentTime;
+
+  function recibeTele(d) {
+    if (!d.aparato) return dejaLaTele(d);
+    const antes = tele;
+    tele = { ...d, cuando: performance.now() };
+    enTele = "";
+    if (d.canciones) { cola = d.canciones.map(c => ({ ...c, lista: null })); delete tele.canciones; }
+    const otra = !antes || d.canciones || antes.actual !== d.actual || antes.acabada !== d.acabada || antes.parada !== d.parada;
+    ({ actual, acabada, cargando, seguir, velocidad } = d);
+    $("seguir").checked = seguir;
+    if (otra) pintaTodo(); else pintaReproductor();
+    vigila();
+  }
+
+  /* Cada segundo se pregunta como va, y mientras tanto la raya avanza sola. */
+  let pidiendo = false;
+  function vigila() {
+    clearTimeout(relojTele);
+    if (!(tele || enTele) || document.hidden) return;
+    relojTele = setTimeout(miraLaTele, tele ? 1000 : 3000);
+  }
+  async function miraLaTele() {
+    const id = tele?.cola || enTele;
+    if (!id || pidiendo) return vigila();
+    const turno = ordenes;
+    pidiendo = true;
+    try {
+      const d = await pide(`api/tele?cola=${id}&rev=${tele?.rev || 0}`);
+      // Lo que conteste puede ser de antes de la ultima orden.
+      if (turno === ordenes && id === (tele?.cola || enTele)) recibeTele(d);
+    } catch { /* ya se avisa arriba */ }
+    pidiendo = false;
+    vigila();
+  }
+  setInterval(() => { if (tele?.anda && !document.hidden) pintaAvance(); }, 500);
+
+  let ordenes = 0;
+  async function haz(que, datos = {}) {
+    const mia = ++ordenes, id = tele.cola;
+    try {
+      const d = await pide("api/tele/haz", { cola: id, que, rev: tele.rev, ...datos });
+      if (tele?.cola === id && mia === ordenes) recibeTele(d);
+    } catch (error) { if (!error.sinMac) avisa(error.message, true); }
+  }
+  const mete = (canciones, donde) => {
+    const van = canciones.filter(c => !c.sinVideo).map(c => ficha(c, true));
+    if (van.length) haz("mete", { canciones: van, donde });
+  };
+
+  /* De vuelta a este aparato, con la cola como haya quedado. */
+  function vuelve(d = {}) {
+    const t = d.t ?? porDonde();
+    tele = null;
+    enTele = "";
+    clearTimeout(relojTele);
+    if (d.canciones) cola = d.canciones.map(c => ({ ...c, lista: null }));
+    if (d.cola) ({ actual, acabada, seguir, velocidad } = d);
+    siguienteId = Math.max(0, siguienteId, ...cola.map(c => c.id + 1));
+    $("seguir").checked = seguir;
+    cargando = false;
+    desdeDonde = acabada ? 0 : t;
+  }
+  function dejaLaTele(d) {
+    const estaba = Boolean(tele || d.cola);
+    vuelve(d);
+    pintaTodo();
+    // Nadie ha tocado nada aqui, asi que no se pone a sonar solo.
+    if (estaba) avisa(`${d.motivo || "Se ha soltado la tele"}. Dale a reproducir para seguir aquí.`, true);
+  }
+
+  function vuelveAqui() {
+    const id = tele.cola, suenaba = !tele.parada && !acabada && actual >= 0;
+    ordenes++;
+    vuelve();
+    pide("api/tele/suelta", { cola: id, que: "pausa" }).catch(() => {});
+    if (suenaba) suena(actual, desdeDonde);   // ya: iOS solo deja en el momento del toque
+    else pintaTodo();
+  }
+
+  async function enviaA(id, quitar = Boolean(tele)) {
+    const donde = aparatos.find(a => a.id === id)?.nombre || "la tele";
+    const datos = { id, canciones: cola.map(c => ficha(c, true)), actual, acabada, seguir, velocidad,
+                    t: acabada ? 0 : porDonde(), sonando: tele ? !tele.parada : cargando || !audio.paused, quitar };
+    escucha.apunta();
+    audio.pause();
+    conectando = true;
+    pintaReproductor();
+    avisa(`Conectando con «${donde}»…`);
+    try {
+      const d = await pide("api/tele/envia", datos);
+      conectando = false;
+      if (d.ocupada) {
+        pintaReproductor();
+        return abreHoja(`«${donde}» está en uso`, d.ocupada === "mac" ? "La está usando el Mac." : "La está usando otro móvil.",
+          opcion("si", "Ponerla desde aquí") + opcion("no", "Dejarla como está"), { si: () => enviaA(id, true), no: () => {} });
+      }
+      para();
+      ordenes++;
+      recibeTele(d);
+      $("aviso").hidden = true;
+    } catch (error) {
+      conectando = false;
+      if (tele) miraLaTele();
+      pintaReproductor();
+      avisa(error.message, true);
+    }
+  }
+
+  function hojaTele(buscando) {
+    const aqui = tele?.aparato;
+    const otros = aqui && !aparatos.some(a => a.id === aqui.id) ? [aqui, ...aparatos] : aparatos;
+    abreHoja("Dónde suena", "", opcion("aqui", /iPad/.test(navigator.userAgent) ? "Este iPad" : "Este móvil", { marca: aqui ? "" : "✓", si: !aqui }) +
+      otros.map(a => opcion("tele", a.nombre, { id: a.id, marca: a.id === aqui?.id ? "✓" : "", si: a.id === aqui?.id })).join("") +
+      (buscando ? `<p class="nota">Buscando Chromecast…</p>` : otros.length ? "" : `<p class="nota">El Mac no encuentra ningún Chromecast. Tiene que
+        estar encendido y en la misma wifi que el Mac.</p>`) +
+      (aqui ? `<label class="volumen avance"><span>Volumen</span><input type="range" style="--p: ${tele.volumen * 100}%" min="0" max="1" step=".02" value="${tele.volumen}" aria-label="Volumen de la tele"></label>` : ""), {
+        aqui: () => { if (tele) vuelveAqui(); },
+        tele: id => { if (id !== tele?.aparato.id) enviaA(id); },
+      });
+    $("hoja-cuerpo").dataset.es = "tele";
+  }
+  async function eligeDonde() {
+    if (conectando) return;
+    hojaTele(true);
+    try { ({ aparatos } = await pide("api/tele/aparatos")); } catch { aparatos = []; }
+    if (hoja.open && $("hoja-cuerpo").dataset.es === "tele" && !tocandoVolumen) hojaTele(false);
+  }
+
+  /* Al arrastrar salen muchos seguidos: se manda uno y, al volver, el ultimo. */
+  let tocandoVolumen = false, otroVolumen = null;
+  $("hoja-cuerpo").addEventListener("input", async e => {
+    if (!tele || !e.target.closest(".volumen")) return;
+    otroVolumen = Number(e.target.value);
+    e.target.style.setProperty("--p", `${otroVolumen * 100}%`);
+    if (tocandoVolumen) return;
+    tocandoVolumen = true;
+    while (otroVolumen !== null && tele) {
+      const valor = otroVolumen;
+      otroVolumen = null;
+      await haz("volumen", { valor });
+    }
+    tocandoVolumen = false;
+  });
 
   // -- pintar ----------------------------------------------------------------------
 
@@ -507,7 +673,8 @@
 
   let pintada = null;   // para no volver a cargar la caratula en cada cambio
   function pintaReproductor() {
-    const c = cola[actual], sonando = Boolean(c) && !audio.paused && !acabada;
+    const c = cola[actual], sonando = Boolean(c) && !acabada && (tele ? !tele.parada : !audio.paused);
+    const donde = tele?.aparato.nombre;
     $("mini").hidden = !c;
     if (!c && $("grande").open) $("grande").close();
     document.body.classList.toggle("cargando", cargando);
@@ -517,7 +684,11 @@
       pintada = c?.portada;
     }
     $("mini-tema").textContent = $("tema").textContent = c?.titulo || "";
-    $("mini-quien").textContent = c?.error || c?.artista || "";
+    $("mini-quien").textContent = c?.error || [donde && `En «${donde}»`, c?.artista].filter(Boolean).join(" · ");
+    $("en-tele").textContent = donde ? `Suena en «${donde}»` : "";
+    $("en-tele").hidden = !donde;
+    $("tele").classList.toggle("puesta", Boolean(donde));
+    $("tele").setAttribute("aria-label", donde ? `Suena en ${donde}. Cambiar` : "Enviar a la tele");
     $("quien").textContent = c ? [c.artista, c.album].filter(Boolean).join(" · ") : "";
     $("mal").textContent = c?.error || "";
     for (const id of ["mini-play", "play", "imagen-play"]) {
@@ -563,7 +734,7 @@
 
   function pintaImagen() {
     const c = cola[actual];
-    const puede = Boolean(c) && porPartes && !c.audio && !c.error && !acabada;
+    const puede = Boolean(c) && !tele && porPartes && !c.audio && !delDisco(c) && !c.error && !acabada;
     const se = verVideo && puede && (cargando || audio.hasAttribute("src"));
     if (!se && lleno) ponLleno(false);
     $("portada").hidden = se;
@@ -572,7 +743,7 @@
     caja.hidden = !se;
     // Cerrado el reproductor o bloqueado el movil no lo ve nadie: que no baje nada.
     const visto = se && $("grande").open && !document.hidden;
-    ponImagen(visto && !cargando && c.video_id && !delDisco(c) ? c.video_id : "", lleno ? 720 : 480);
+    ponImagen(visto && !cargando && c.video_id ? c.video_id : "", lleno ? 720 : 480);
     if (se && (!visto || cargando || !c.video_id)) caja.classList.add("cargando");
   }
 
@@ -638,7 +809,7 @@
   let moviendo = false;
   function pintaAvance() {
     const total = largo();
-    const t = cargando ? desdeDonde : Math.min(audio.hasAttribute("src") ? audio.currentTime : desdeDonde, total);
+    const t = cargando && !tele ? desdeDonde : Math.min(porDonde(), total);
     const p = total ? t / total * 100 : 0;
     $("mini-avance").style.width = `${p}%`;
     $("total").textContent = $("imagen-total").textContent = total ? duracion(total) : "";
@@ -894,6 +1065,7 @@
       arrastrando = false;
       // La cola ha podido avanzar durante el arrastre: lo que ya suena no se mueve.
       const ids = [...$("ver-cola").querySelectorAll(".venidera")].map(f => Number(f.dataset.id));
+      if (tele) return haz("ordena", { ids });
       const pendientes = new Map(cola.slice(actual + 1).map(c => [c.id, c]));
       const orden = ids.map(id => pendientes.get(id)).filter(Boolean);
       orden.forEach(c => pendientes.delete(c.id));
@@ -917,6 +1089,7 @@
       hoja.close();
       alEnviar(nombre);
     };
+    delete $("hoja-cuerpo").dataset.es;
     if (!hoja.open) hoja.showModal();
     hoja.scrollTop = 0;
   }
@@ -1142,6 +1315,7 @@
   $("mas").onclick = () => salta(30);
   $("velocidad").onclick = () => {
     velocidad = otraVelocidad(velocidad);
+    if (tele) { haz("ritmo", { valor: velocidad }); return pintaReproductor(); }
     ponVelocidad(audio, cola[actual], velocidad);
     pintaReproductor();
     recuerda();
@@ -1172,11 +1346,19 @@
   $("avance").onchange = $("imagen-avance").onchange = e => {
     moviendo = false;
     if (lleno) ensenaMandos();
-    if (audio.hasAttribute("src")) audio.currentTime = Number(e.target.value);
+    if (tele) { tele.t = Number(e.target.value); tele.cuando = performance.now(); haz("salta", { valor: tele.t }); }
+    else if (audio.hasAttribute("src")) audio.currentTime = Number(e.target.value);
     else desdeDonde = Number(e.target.value);
     pintaAvance();
   };
-  $("seguir").onchange = e => { seguir = e.target.checked; recuerda(); adelanta(); };
+  $("seguir").onchange = e => {
+    seguir = e.target.checked;
+    if (tele) return haz("seguir", { valor: Number(seguir) });
+    recuerda();
+    adelanta();
+  };
+  $("tele").innerHTML = icono("tele");
+  $("tele").onclick = eligeDonde;
 
   document.addEventListener("visibilitychange", () => {
     pintaImagen();
@@ -1184,6 +1366,7 @@
     lee();
     miraSiguiendo();
     pintaReproductor();
+    miraLaTele();
   });
   addEventListener("pagehide", recuerda);
 
@@ -1194,4 +1377,5 @@
   pintaTodo();
   lee();
   miraSiguiendo();
+  miraLaTele();
 })();

@@ -6,7 +6,8 @@ esta conectado se levanta otro aparte, con una llave nueva cada vez y que solo
 sirve la cancion que esta puesta.
 
 La cola, lo que va despues y por donde va cada podcast los sigue llevando la
-pagina; de aqui le llega como va la tele con el aviso `tele`.
+pagina; de aqui le llega como va la tele con el aviso `tele`. Si quien envia es el
+movil, la lleva el Mac (mando.py).
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ import secrets
 import socket
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import pychromecast
 import uvicorn
@@ -32,6 +33,9 @@ from pychromecast.models import CastInfo, HostServiceInfo
 from pydantic import BaseModel
 
 from . import config, live, movil
+
+if TYPE_CHECKING:
+    from .mando import Cola
 
 RECEPTOR = "CC1AD845"            # el reproductor que trae de serie todo Chromecast
 REPOSO = (None, "E8C28D3C")      # sin nada puesto: ensenando sus fotos
@@ -100,6 +104,7 @@ class _Sesion:
         self.sueltas: set[asyncio.Task] = set()
         self.cerrada = False
         self.corte = 0.0        # desde cuando no hay conexion
+        self.cola: Cola | None = None   # si envia el movil; si no, la lleva la pagina
 
         self.n = 0              # cada cosa que se pone lleva su numero; lo da la pagina
         self.video_id = ""
@@ -178,6 +183,8 @@ class _Sesion:
     async def _late(self) -> None:
         while True:
             await asyncio.sleep(5)
+            if self.cola:
+                self.cola.late()
             if self.corte and time.monotonic() - self.corte > SIN_CONEXION:
                 self._fuera(f"Se ha perdido la conexión con «{self.aparato['nombre']}»")
             elif self.como == "cargando" and time.monotonic() - self.desde > ARRANCAR:
@@ -297,7 +304,11 @@ class _Sesion:
                 "dura": self.dura, "ritmo": self.ritmo, "volumen": self.volumen, "mudo": self.mudo, "alto": self.alto}
 
     def emite(self) -> None:
-        if not self.cerrada:
+        if self.cerrada:
+            return
+        if self.cola:
+            self.cola.recibe()
+        else:
             _emite(self.estado())
 
     def pon(self, cancion: dict, n: int, t: float, ritmo: float) -> None:
@@ -513,8 +524,13 @@ async def suelta(motivo: str = "", cual: _Sesion | None = None) -> dict:
             return SIN_TELE
         _sesion = None
         adios = {**SIN_TELE, "motivo": motivo, "t": s.va(), "como": s.como}
+        if s.cola:
+            from . import mando
+
+            mando.se_suelta(s.cola, motivo)
         s.cerrada = True
-        _emite(adios)   # antes de despedirse, que tarda: el sonido vuelve ya al Mac
+        if not s.cola:
+            _emite(adios)   # antes de despedirse, que tarda: el sonido vuelve ya al Mac
         await s.cierra()
         return adios
 
@@ -556,14 +572,14 @@ class MandaRequest(BaseModel):
 
 
 def _conectada() -> _Sesion:
-    if not _sesion:
+    if not _sesion or _sesion.cola:
         raise HTTPException(409, "Ya no estás conectado a la tele")
     return _sesion
 
 
 @control.get("")
 async def como_va() -> dict:
-    return _sesion.estado() if _sesion else SIN_TELE
+    return _sesion.estado() if _sesion and not _sesion.cola else SIN_TELE
 
 
 @control.get("/aparatos")
@@ -572,13 +588,14 @@ async def aparatos() -> dict:
     _vistos.update(hallados)
     return {"aparatos": sorted(
         ({"id": i, "nombre": c.friendly_name or c.model_name or "Chromecast"} for i, c in hallados.items()),
-        key=lambda a: a["nombre"].casefold()), "calidad": calidad()}
+        key=lambda a: a["nombre"].casefold()), "calidad": calidad(),
+        "movil": bool(_sesion and _sesion.cola)}   # la esta usando el
 
 
-@control.post("/conecta")
-async def conecta(request: ConectaRequest) -> dict:
+async def abre_sesion(ident: str) -> _Sesion:
+    """Conecta con ese aparato, soltando el que hubiera."""
     global _sesion, _bucle
-    info = _vistos.get(request.id)
+    info = _vistos.get(ident)
     if not info:
         raise HTTPException(404, "Ya no veo ese aparato. Búscalo otra vez.")
     await suelta()
@@ -590,12 +607,20 @@ async def conecta(request: ConectaRequest) -> dict:
         except NoContesta as error:
             raise HTTPException(504, str(error))
         _sesion = s
-        return s.estado()
+        return s
+
+
+@control.post("/conecta")
+async def conecta(request: ConectaRequest) -> dict:
+    if _sesion and _sesion.cola:
+        await suelta("La tele la está usando ahora el Mac")
+    return (await abre_sesion(request.id)).estado()
 
 
 @control.post("/suelta")
 async def desconecta() -> dict:
-    return await suelta()
+    """La pagina lo pide tambien al cargarse: lo que haya puesto el movil, sigue."""
+    return SIN_TELE if _sesion and _sesion.cola else await suelta()
 
 
 @control.post("/pon", status_code=202)

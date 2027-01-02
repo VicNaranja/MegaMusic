@@ -251,6 +251,13 @@ dialog { color: var(--texto); border: 0; }
 .velocidad { min-width: 64px; min-height: 44px; font-size: 15px; font-weight: 600; color: var(--texto); }
 .extras { display: flex; gap: .5rem; }
 .extras > * { flex: 1; padding: 0 .3rem; font-size: 14px; }
+.extras #tele { flex: none; width: 48px; display: grid; place-items: center; }
+#tele svg { width: 24px; height: 24px; fill: currentColor; }
+#tele.puesta { color: var(--acento); border-color: var(--acento); }
+.grande .letras .en-tele { color: var(--acento); font-size: 14px; }
+.hoja .volumen { display: flex; align-items: center; gap: 1rem; padding: .4rem 1.2rem; min-height: 50px; border-top: 1px solid var(--borde); }
+.hoja .volumen input { flex: 1; min-width: 0; padding: 0; border: 0; background: none; }
+.hoja .nota { padding: .6rem 1.2rem; font-size: 14px; color: var(--tenue); border-top: 1px solid var(--borde); }
 
 /* -- las hojas que suben desde abajo -- */
 .hoja { width: 100%; max-width: 34rem; margin: auto auto 0; max-height: 80dvh; padding: .6rem 0 calc(env(safe-area-inset-bottom) + .6rem); background: var(--panel-alto); border-radius: 18px 18px 0 0; overflow-y: auto; }

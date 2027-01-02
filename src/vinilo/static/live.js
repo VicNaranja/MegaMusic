@@ -2210,6 +2210,7 @@
   let aparatos = [];       // los de la ultima vez que se busco
   let conectando = false;
   let calidadTele = 720;
+  let laUsaElMovil = false;
 
   function pintaTele() {
     const b = $("live-tele"), nombre = audio.aparato?.nombre;
@@ -2233,6 +2234,7 @@
       ${buscando ? `<p class="nota">Buscando Chromecast…</p>` : otros.length ? "" : `<p class="nota">No encuentro ningún
         Chromecast. Tiene que estar encendido y en la misma wifi que el Mac, y MegaMusic con permiso en Ajustes del
         Sistema → Privacidad y seguridad → Red local.</p>`}
+      ${laUsaElMovil && !buscando ? `<p class="nota">Ahora la tele la está usando el móvil. Si la eliges, pasa al Mac.</p>` : ""}
       ${otros.length ? `<p class="tramo">Calidad del vídeo en la tele</p>
         <div class="modos">${[480, 720, 1080].map(a => `<button class="modo ${a === calidadTele ? "activo" : ""}"
           data-calidad="${a}" aria-pressed="${a === calidadTele}">${a}p</button>`).join("")}</div>
@@ -2249,7 +2251,7 @@
     if (conectando) return;
     anclaMenu = boton;
     pintaMenuTele(true);
-    try { ({ aparatos, calidad: calidadTele } = await fetch("/api/tele/aparatos").then(r => r.json())); }
+    try { ({ aparatos, calidad: calidadTele, movil: laUsaElMovil } = await fetch("/api/tele/aparatos").then(r => r.json())); }
     catch { aparatos = []; }
     if (!$("live-menu").hidden && anclaMenu === boton) pintaMenuTele(false);
   };

@@ -48,6 +48,7 @@ En los Ajustes (el engranaje de arriba a la izquierda), *Conectar móvil* enseñ
 
 - El Mac hace de servidor: tiene que estar encendido, con MegaMusic abierta y en la misma wifi. Mientras el móvil escucha, no se duerme solo.
 - Las listas son las mismas en los dos sitios, y *A Música* la deja en la biblioteca del Mac.
+- **A la tele desde el móvil**: con el botón de la tele, en el reproductor, lo que suena pasa a un Chromecast de casa. La cola la lleva el Mac, así que sigue aunque bloquees el iPhone; al volver a abrirlo es el mando.
 - El acceso viene apagado. Va en un servidor aparte (puerto 8770) que solo sabe buscar, sonar, llevar las listas y mandar a Música: no llega a tus ficheros ni a los ajustes. Cada móvil tiene su llave y se puede desconectar desde el mismo panel.
 - **Fuera de casa**: con [Tailscale](https://tailscale.com) en el Mac y en el móvil, con la misma cuenta, el botón *También fuera de casa* da un QR que vale en los dos sitios. El tráfico va cifrado y solo entran tus dispositivos.
 - Por la wifi la conexión no va cifrada, así que es para la de casa. No abras ese puerto en el router.
@@ -76,6 +77,7 @@ Es un servidor local en Python (FastAPI) con una interfaz web sin frameworks (HT
 | [`live.py`](src/vinilo/live.py) | Pasa el audio de YouTube al reproductor del modo Live, trozo a trozo. |
 | [`movil.py`](src/vinilo/movil.py) | El acceso desde el iPhone: QR, llaves y las rutas que puede usar. |
 | [`tele.py`](src/vinilo/tele.py) | El Chromecast: lo busca, le pasa lo que suena y cuenta por dónde va. |
+| `mando.py` | La cola que el móvil envía a la tele, llevada por el Mac |
 | [`archivos.py`](src/vinilo/archivos.py) | Dónde está en el disco cada canción que vino de Música. |
 | [`listas.py`](src/vinilo/listas.py) | Tus listas de Live y lo que ya has enviado a Música. |
 | [`tagger.py`](src/vinilo/tagger.py) | Escribe los tags ID3 y la carátula con mutagen. |
