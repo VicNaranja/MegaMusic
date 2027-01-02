@@ -66,6 +66,9 @@
         if (vista?.escuchar) { vista.canciones = escucha.todos(); pintaVista(); } else pintaMias();
       }
       pintaPuntos(escucha.de);
+      // Con la cola recien recuperada, lo que se ha oido mientras en el movil.
+      const p = cola[actual] && escucha.de(cola[actual]);
+      if (p && !cargando && !acabada && !audio.hasAttribute("src")) { desdeDonde = p.t; pintaAvance(); }
     },
   });
   audio.addEventListener("loadedmetadata", () => {
@@ -73,8 +76,10 @@
   });
 
   function salta(segundos) {
-    if (!audio.hasAttribute("src") || cargando) return;
-    audio.currentTime = Math.max(0, Math.min(audio.currentTime + segundos, largo() - 1));
+    if (cargando || !cola[actual]) return;
+    const a = t => Math.max(0, Math.min(t + segundos, largo() - 1));
+    if (audio.hasAttribute("src")) audio.currentTime = a(audio.currentTime);
+    else { desdeDonde = a(desdeDonde); pintaAvance(); }
   }
 
   async function paraLuego(c, quitar) {
@@ -100,11 +105,12 @@
     return c.lista;
   }
 
-  async function suena(indice) {
+  async function suena(indice, desde) {
     const c = cola[indice];
     if (!c) return;
     const mio = ++turno;
-    desdeDonde = escucha.empieza(c);
+    const punto = escucha.empieza(c);
+    desdeDonde = desde ?? punto;
     actual = indice;
     acabada = false;
     cargando = true;
@@ -128,7 +134,7 @@
       cargando = false;
       // Pausar mientras carga corta el play(): no es un fallo de la cancion.
       if (error.name === "AbortError" || error.name === "NotAllowedError") { pintaTodo(); return; }
-      if (error.name === "NotSupportedError" && vaPorPartes(c)) { c.entero = true; return suena(indice); }
+      if (error.name === "NotSupportedError" && vaPorPartes(c)) { c.entero = true; return suena(indice, desde); }
       falla(c, error.name === "NotSupportedError" ? "No se ha podido reproducir" : error.message);
     }
   }
@@ -191,7 +197,7 @@
     if (cargando) return;
     if (actual < 0) return suena(0);
     if (acabada) return suena(actual + 1 < cola.length ? actual + 1 : actual);
-    if (!audio.currentSrc || !audio.hasAttribute("src")) return suena(actual);
+    if (!audio.currentSrc || !audio.hasAttribute("src")) return suena(actual, desdeDonde || undefined);
     if (!audio.paused) return audio.pause();
     const salto = escucha.salto();
     if (salto !== null) audio.currentTime = salto;
@@ -430,6 +436,7 @@
   function pintaImagen() {
     const c = cola[actual];
     const fila = verVideo && !acabada && c && tieneImagen(c) && !$("live").hidden
+      && (cargando || audio.hasAttribute("src"))
       && $("live-cola").querySelector(".tema-live.suena-ahora");
     if (!fila) caja.remove();
     else if (fila.nextElementSibling !== caja) fila.after(caja);
@@ -493,12 +500,12 @@
     $("live-prev").disabled = esteLargo ? actual <= 0 : actual < 0;
     $("live-menos").hidden = $("live-mas").hidden = $("live-velocidad").hidden = !esteLargo;
     $("live-velocidad").textContent = textoVelocidad(velocidad);
-    $("live-menos").disabled = $("live-mas").disabled = cargando || !audio.hasAttribute("src");
+    $("live-menos").disabled = $("live-mas").disabled = cargando;
     if (c) mandosDeSistema(esteLargo
       ? { previoustrack: null, nexttrack: null, seekbackward: () => salta(-15), seekforward: () => salta(30) }
       : { previoustrack: previa, nexttrack: siguiente, seekbackward: null, seekforward: null });
     $("live-next").disabled = actual + 1 >= cola.length;
-    $("live-avance").disabled = !c || cargando || !audio.hasAttribute("src");
+    $("live-avance").disabled = !c || cargando;
     $("live-guarda").disabled = $("live-musica").disabled = !c;
     $("live-musica").dataset.musicaDe = c ? c.clave : "";
     $("live-musica").hidden = Boolean(c?.audio);
@@ -532,7 +539,41 @@
     $("live-ahora").textContent = total ? duracion(ahora) : "";
   }
 
-  function pintaTodo() { pintaCola(); pintaReproductor(); marcaVista(); }
+  function pintaTodo() { pintaCola(); pintaReproductor(); marcaVista(); recuerda(); }
+
+  // -- que la cola siga ahi al volver a abrir la app --------------------------------
+
+  const PASADAS = 50;      // de lo que ya ha sonado, cuantas se guardan
+  const CADA_TANTO = 10000;
+  let recuperada = false;  // hasta leer la de antes no se guarda nada: la pisaria
+  let relojCola = 0;
+  let ultimaCola = 0;
+
+  function recuerda() {
+    if (!recuperada) return;
+    clearTimeout(relojCola);
+    relojCola = setTimeout(() => {
+      ultimaCola = Date.now();
+      const sobran = Math.max(0, actual - PASADAS);
+      manda("/api/live/cola", {
+        canciones: cola.slice(sobran).map(c => ficha(c)), actual: actual - sobran, acabada,
+        t: acabada ? 0 : audio.hasAttribute("src") && !desdeDonde ? audio.currentTime : desdeDonde,
+      }).catch(() => {});   // se pierde la cola al cerrar y nada mas
+    }, 300);
+  }
+
+  /* Vuelve parada y por donde iba: que suene solo si se le da. */
+  function recupera(g) {
+    recuperada = true;
+    if (!g.canciones?.length || cola.length) return;
+    cola = g.canciones.map(nueva);
+    actual = Math.min(g.actual, cola.length - 1);
+    acabada = g.acabada;
+    // De lo largo sabe mas el punto, que puede venir del movil.
+    desdeDonde = acabada || actual < 0 ? 0 : escucha.de(cola[actual])?.t || g.t;
+    pintaTodo();
+    enfocaActual();
+  }
 
   // -- buscar ---------------------------------------------------------------------
 
@@ -1335,7 +1376,8 @@
   };
   $("live-avance").onchange = e => {
     moviendoAvance = false;
-    audio.currentTime = Number(e.target.value);
+    if (audio.hasAttribute("src")) audio.currentTime = Number(e.target.value);
+    else { desdeDonde = Number(e.target.value); pintaAvance(); recuerda(); }
   };
 
   function pintaVolumen() {
@@ -1353,11 +1395,12 @@
   audio.addEventListener("volumechange", pintaVolumen);
 
   audio.addEventListener("play", pintaReproductor);
-  audio.addEventListener("pause", pintaReproductor);
-  audio.addEventListener("seeked", pintaAvance);
+  audio.addEventListener("pause", () => { pintaReproductor(); recuerda(); });
+  audio.addEventListener("seeked", () => { pintaAvance(); recuerda(); });
   audio.addEventListener("ended", () => { if (!cargando) siguiente(); });
   audio.addEventListener("timeupdate", () => {
     pintaAvance();
+    if (Date.now() - ultimaCola > CADA_TANTO) { ultimaCola = Date.now(); recuerda(); }
     // WebKit cree que algunos audios de YouTube duran el doble y seguiria
     // sonando silencio. La duracion buena es la que dice YouTube.
     const total = largo();
@@ -1500,6 +1543,7 @@
       escucha.recibe(d.escuchar);
       recibe(d); seguir = $("live-seguir").checked = d.seguir; anchos = d.anchos; aplicaAnchos(); ponLetra(d.letra); velocidad = d.velocidad;
       verVideo = d.video; pintaCola();
+      return fetch("/api/live/cola").then(r => r.ok ? r.json() : {}).then(recupera, () => {});
     })
     .catch(() => avisaLive("No he podido leer tus listas", true));
   miraSiguiendo();

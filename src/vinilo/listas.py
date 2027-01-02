@@ -22,6 +22,8 @@ FICHERO = config.SUPPORT_DIR / "listas.json"
 # Lo que ya se ha mandado a la app Musica, lo ultimo primero. Sirve de listado y
 # para no duplicar al volver a mandar una lista a la que se le ha anadido algo.
 FICHERO_MUSICA = config.SUPPORT_DIR / "en-musica.json"
+# `cola.json` es la de las descargas.
+FICHERO_COLA = config.SUPPORT_DIR / "cola-live.json"
 
 
 class NoEsta(LookupError):
@@ -40,7 +42,7 @@ def todas() -> list[dict]:
         return []
 
 
-def _escribe(fichero: Path, datos: list) -> None:
+def _escribe(fichero: Path, datos: list | dict) -> None:
     """Escribe aparte y cambia de golpe: un corte a medias no deja el fichero roto."""
     config.SUPPORT_DIR.mkdir(parents=True, exist_ok=True)
     nuevo = fichero.with_suffix(".tmp")
@@ -68,6 +70,18 @@ def apunta_en_musica(cancion: dict) -> None:
         _escribe(FICHERO_MUSICA, [cancion, *otras])
     except OSError:
         pass
+
+
+def cola() -> dict:
+    """Lo que habia en la cola del Mac al cerrar, o nada."""
+    try:
+        return json.loads(FICHERO_COLA.read_text())
+    except (OSError, ValueError):
+        return {}   # no es nada que haya que rescatar: se empieza de cero
+
+
+def guarda_cola(datos: dict) -> None:
+    _escribe(FICHERO_COLA, datos)
 
 
 def _busca(listas: list[dict], lista_id: str) -> dict:

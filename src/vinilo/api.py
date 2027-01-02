@@ -864,6 +864,28 @@ async def quita_para_luego(request: ClavesRequest) -> dict:
     return _con_escuchar(escuchar.quita, request.claves)
 
 
+class ColaRequest(BaseModel):
+    canciones: list[CancionLive] = []
+    actual: int = -1
+    acabada: bool = False
+    t: float = 0
+
+
+@app.get("/api/live/cola")
+async def lee_cola() -> dict:
+    """La cola del Mac, para que siga ahi al volver a abrir. El movil guarda la suya."""
+    return mis_listas.cola()
+
+
+@app.post("/api/live/cola")
+async def guarda_cola(request: ColaRequest) -> dict:
+    try:
+        mis_listas.guarda_cola(request.model_dump())
+    except OSError as error:
+        raise HTTPException(500, f"No he podido guardar la cola: {error}")
+    return {}
+
+
 @app.post("/api/live/listas")
 async def crea_lista(request: ListaRequest) -> dict:
     return _con_listas(mis_listas.crea, request.nombre, _sueltas(request.canciones))

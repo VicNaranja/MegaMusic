@@ -22,6 +22,7 @@ Buscas una lista o un disco por su nombre, eliges qué canciones quieres y MegaM
 La app se abre en Live, un reproductor a tres columnas: pulsas una canción y suena en streaming, sin guardarla en disco. Con *← Descargas* vas a la pantalla de siempre y con *Live* vuelves; la música sigue sonando al cambiar de una a otra.
 
 - **Buscar** canciones, discos, listas o vídeos de YouTube, y también por **género, época o ambiente** («flamenco», «años 80», «para correr»): junta las listas públicas de ese tema y pone primero las canciones en las que coinciden.
+- **La cola sigue ahí** al cerrar y volver a abrir la app, parada y por donde ibas.
 - **Ver el vídeo** de lo que suena, en la cola, debajo de su nombre; con doble clic llena la app. La imagen va aparte y muda: abrirla o cerrarla no corta el sonido. De momento, solo en el Mac.
 - **Radios** de YouTube y de Deezer a partir de una canción o un artista. La de Deezer mezcla más artistas; la de YouTube repite más el mismo.
 - **Más recientes:** los vídeos de YouTube, del más nuevo al más viejo. Cada uno enseña cuándo se subió.
