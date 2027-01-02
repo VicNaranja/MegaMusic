@@ -2139,6 +2139,7 @@
     $("live-mix").setAttribute("aria-pressed", mix);
     $("live-mix").title = mix ? "Quitar el Mix" : "Mix: cada canción entra mientras se apaga la anterior";
   }
+  $("live-mix").innerHTML = icono("mix");
   $("live-mix").onclick = async () => {
     mix = !mix;
     pintaMix();
